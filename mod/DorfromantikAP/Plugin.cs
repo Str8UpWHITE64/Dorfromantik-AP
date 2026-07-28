@@ -261,22 +261,29 @@ namespace DorfromantikAP
                         $"'{gameObject.scene.name}' marked DontDestroyOnLoad.");
 
             _harmony = new Harmony(PluginGuid);
-            _harmony.PatchAll(typeof(DiagnosticPatches));
-            _harmony.PatchAll(typeof(TileDeckExperiment));
-            _harmony.PatchAll(typeof(ElementYieldDumper.Trigger));
-            _harmony.PatchAll(typeof(QuestDumper.Trigger));
-            _harmony.PatchAll(typeof(ConfigDumper.Trigger));
-            _harmony.PatchAll(typeof(SaveIsolation));
-            _harmony.PatchAll(typeof(TileEconomyPatches));
-            _harmony.PatchAll(typeof(RunSummary));
-            _harmony.PatchAll(typeof(ApDeck));
-            _harmony.PatchAll(typeof(QuestTileDumper.Trigger));
-            _harmony.PatchAll(typeof(DeckYieldSampler.Trigger));
-            _harmony.PatchAll(typeof(ConnectivityProbe));
-            _harmony.PatchAll(typeof(AutoPlayHarness));
-            _harmony.PatchAll(typeof(Ap.ApRuntime));
-            _harmony.PatchAll(typeof(Ap.ApSocketProbe));
-            _harmony.PatchAll(typeof(Ap.ApCheckPatches));
+
+            // Each class is patched independently so one bad patch cannot take the mod with
+            // it. A single PatchAll throwing - AmbiguousMatchException on an overload is the
+            // easy way to do it - used to abort Awake here, silently leaving every class
+            // below it unpatched. That presents as the game running with no deck override
+            // and no Archipelago connection, with nothing in the log to say why.
+            PatchOrWarn(typeof(DiagnosticPatches));
+            PatchOrWarn(typeof(TileDeckExperiment));
+            PatchOrWarn(typeof(ElementYieldDumper.Trigger));
+            PatchOrWarn(typeof(QuestDumper.Trigger));
+            PatchOrWarn(typeof(ConfigDumper.Trigger));
+            PatchOrWarn(typeof(SaveIsolation));
+            PatchOrWarn(typeof(ResumeGuard));
+            PatchOrWarn(typeof(TileEconomyPatches));
+            PatchOrWarn(typeof(RunSummary));
+            PatchOrWarn(typeof(ApDeck));
+            PatchOrWarn(typeof(QuestTileDumper.Trigger));
+            PatchOrWarn(typeof(DeckYieldSampler.Trigger));
+            PatchOrWarn(typeof(ConnectivityProbe));
+            PatchOrWarn(typeof(AutoPlayHarness));
+            PatchOrWarn(typeof(Ap.ApRuntime));
+            PatchOrWarn(typeof(Ap.ApSocketProbe));
+            PatchOrWarn(typeof(Ap.ApCheckPatches));
 
             Ap.ApClient.OnItemReceived += Ap.ApRuntime.HandleItem;
             Ap.ApClient.OnConnected += Ap.ApRuntime.HandleInventoryChanged;
@@ -300,6 +307,23 @@ namespace DorfromantikAP
             if (patched.Count == 0)
             {
                 Log.LogError("No methods were patched — diagnostics will produce no output.");
+            }
+        }
+
+        /// <summary>
+        /// Applies one class's patches, reporting a failure loudly instead of letting it
+        /// abort the rest of startup. Whatever else broke, the mod carries on.
+        /// </summary>
+        private void PatchOrWarn(Type type)
+        {
+            try
+            {
+                _harmony.PatchAll(type);
+            }
+            catch (Exception e)
+            {
+                Log.LogError($"PATCH FAILED for {type.Name} - that feature is disabled " +
+                             $"for this session, the rest of the mod continues: {e}");
             }
         }
 

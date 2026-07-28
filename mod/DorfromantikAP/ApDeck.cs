@@ -65,6 +65,13 @@ namespace DorfromantikAP
         /// <summary>The inventory the current run was built from.</summary>
         internal static InventorySpec Current { get; private set; } = new InventorySpec();
 
+        /// <summary>
+        /// True while the live run was dealt from TestInventory rather than the real
+        /// Archipelago inventory. Starts true: nothing has been dealt yet, and the menu
+        /// backdrop that exists before the first deal is exactly what must not be resumed.
+        /// </summary>
+        internal static bool CurrentRunIsOffline { get; private set; } = true;
+
         private static bool[] _questSchedule = new bool[0];
         private static int _drawIndex;
 
@@ -188,6 +195,12 @@ namespace DorfromantikAP
             }
 
             Plugin.Log.LogInfo($"[Deck] Source: {(connected ? "Archipelago" : "TestInventory")}");
+
+            // Whether the live run was dealt from the real inventory. The main menu builds a
+            // playable session as its backdrop before Archipelago answers, and its Resume
+            // button simply hands that session to the player - so ResumeGuard needs to know
+            // this run is the offline stand-in and not something worth resuming into.
+            CurrentRunIsOffline = !connected;
 
             Current = spec;
             BuildQuestSchedule(spec);

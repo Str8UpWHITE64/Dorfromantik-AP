@@ -39,6 +39,10 @@ directory), so your vanilla saves, rewards and challenge progress are never touc
 
 ## Playing
 
-Start a game in Classic mode. Your stack will contain exactly the tiles Archipelago has
-given you. When it runs out, the run ends — start another. Flags you complete are sent as
-checks, and your totals carry across runs.
+Start runs from **Your Games → New Game**, in Classic mode. Your stack will contain exactly
+the tiles Archipelago has given you. When it runs out, the run ends — start another. Flags
+you complete are sent as checks, and your totals carry across runs.
+
+The **Resume** button is disabled in AP mode. The main menu runs a live game behind itself
+as its backdrop, and that one is dealt before Archipelago answers, so resuming it would
+give you a stand-in deck instead of your real inventory.

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using HarmonyLib;
 
 namespace DorfromantikAP
@@ -136,6 +137,41 @@ namespace DorfromantikAP
         {
             if (!Plugin.LogSavePaths.Value) return;
             Plugin.Log.LogInfo($"[SavePath] '{path}' -> '{__result}'");
+        }
+
+        /// <summary>
+        /// Captures the live SaveFileManager, and optionally records which folder the save
+        /// list was built from.
+        ///
+        /// The capture is load-bearing, not diagnostic: SaveFileManager is a
+        /// ScriptableObject with no static accessor, so this is the only reliable point at
+        /// which to get hold of it, and SaveIsolation needs it to rebuild the save list once
+        /// the seed arrives.
+        ///
+        /// LoadAllSaveFiles calls Directory.GetFiles directly rather than going through
+        /// BinarySaveLoad.ConstructPath, so the [SavePath] trace above never shows it.
+        /// </summary>
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(SaveFileManager), "LoadAllSaveFiles")]
+        private static void SaveFileManager_LoadAllSaveFiles(SaveFileManager __instance)
+        {
+            try
+            {
+                SaveIsolation.Manager = __instance;
+
+                if (!Plugin.LogSavePaths.Value) return;
+
+                var root = Path.Combine(Constants.persistentDataPath, "Saves");
+                var found = Directory.Exists(root) ? Directory.GetFiles(root, "*.sav").Length : -1;
+
+                Plugin.Log.LogInfo(
+                    $"[SaveScan] Enumerated '{root}' -> {found} save file(s). " +
+                    $"Seed known: {SaveIsolation.SeedName ?? "NO - pre-connect"}");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[SaveScan] failed: {e.Message}");
+            }
         }
     }
 }

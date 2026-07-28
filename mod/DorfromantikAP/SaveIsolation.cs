@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Dorfromantik;
 using HarmonyLib;
 using UnityEngine;
 
@@ -82,6 +84,12 @@ namespace DorfromantikAP
 
             SeedName = cleaned;
             Plugin.Log.LogInfo($"[SaveIso] Save root now: {SlotRoot()}");
+
+            // The save list was built before this point, against the pending folder, so it
+            // is empty and the game believes this seed has no saves. Rebuild it now that
+            // the real folder is known, or Resume offers nothing and a fresh menu-backdrop
+            // game gets autosaved over the seed's actual save.
+            RescanSaveFiles();
         }
 
         internal static void ClearSeed()
@@ -89,18 +97,27 @@ namespace DorfromantikAP
             SeedName = null;
         }
 
+        /// <summary>Sub-folder that absorbs everything written before the seed is known.</summary>
+        internal const string PendingFolder = "_pending";
+
         /// <summary>
         /// Folder name for the current slot, qualified by seed when one is known.
         ///
-        /// Offline play falls back to the slot name alone, so simply not connecting keeps
-        /// using a single stable folder rather than scattering saves.
+        /// Before the seed arrives everything goes to a throwaway "_pending" folder. The
+        /// game writes real saves before Archipelago answers - the menu runs a live session
+        /// as its backdrop and the AutoSaver can persist it - and pointing that at the bare
+        /// slot folder let an offline stand-in run overwrite a seed's real autosave.
         /// </summary>
         internal static string SlotFolder()
         {
             var slot = Sanitize(Plugin.ApSlotName.Value);
             if (string.IsNullOrEmpty(slot)) slot = "default";
 
-            return string.IsNullOrEmpty(SeedName) ? slot : slot + "_" + SeedName;
+            if (!string.IsNullOrEmpty(SeedName)) return slot + "_" + SeedName;
+
+            // Offline play lands here too: with no seed there is no way to tell whose save
+            // it would be.
+            return slot + "/" + PendingFolder;
         }
 
         private static string Sanitize(string raw)
@@ -125,6 +142,105 @@ namespace DorfromantikAP
         internal static string SlotRoot()
         {
             return Path.Combine(Path.Combine(Application.persistentDataPath, ApFolder), SlotFolder());
+        }
+
+        /// <summary>
+        /// The live SaveFileManager, captured when it first enumerates saves. It is a
+        /// ScriptableObject rather than a singleton, so there is no static accessor and no
+        /// reliable way to find it other than catching it as it runs.
+        /// </summary>
+        internal static SaveFileManager Manager { get; set; }
+
+        /// <summary>
+        /// Re-runs the game's own save enumeration against the now-known seed folder, then
+        /// re-derives the active autosave the same way SaveFileManager.Setup does.
+        ///
+        /// Calls the game's LoadAllSaveFiles rather than reimplementing it, so the save
+        /// list is built by exactly the code that normally builds it - including its
+        /// .bac fallback and per-mode bucketing.
+        /// </summary>
+        private static void RescanSaveFiles()
+        {
+            if (Manager == null)
+            {
+                // Nothing has enumerated yet; SaveFileManager.Setup will do it against the
+                // correct folder on its own.
+                return;
+            }
+
+            try
+            {
+                var loadAll = AccessTools.Method(typeof(SaveFileManager), "LoadAllSaveFiles");
+                if (loadAll == null)
+                {
+                    Plugin.Log.LogWarning("[SaveIso] LoadAllSaveFiles not found; save list not refreshed.");
+                    return;
+                }
+
+                // Empty the per-mode buckets WITHOUT removing them: LoadAllSaveFiles indexes
+                // into buckets that Setup created, so clearing the outer dictionary makes
+                // the reload throw KeyNotFoundException and leaves no save list at all.
+                if (Manager.loadedSaveGames != null)
+                {
+                    foreach (var bucket in Manager.loadedSaveGames.Values) bucket?.Clear();
+                }
+
+                if (Manager.autoSaveGames != null)
+                {
+                    foreach (var mode in new List<GameMode>(Manager.autoSaveGames.Keys))
+                    {
+                        Manager.autoSaveGames[mode] = null;
+                    }
+                }
+
+                loadAll.Invoke(Manager, null);
+
+                RestoreActiveSaveGame();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[SaveIso] Could not refresh the save list: {e}");
+            }
+        }
+
+        /// <summary>
+        /// Points ActiveSaveGame at the autosave for the mode the player last used, which
+        /// is what decides whether the menu offers Resume and which game it resumes.
+        /// </summary>
+        private static void RestoreActiveSaveGame()
+        {
+            if (Manager?.autoSaveGames == null) return;
+
+            var session = OverwritingSingleton<GameSession>.Instance;
+            GameMode mode = null;
+
+            if (session != null)
+            {
+                mode = session.GameMode;
+            }
+            else
+            {
+                // Mirrors SaveFileManager.Setup: fall back to the last-played mode. This
+                // reads an un-isolated PlayerPref, but it only names a mode, not a save.
+                var id = (GameModeId)PlayerPrefsAccessor.GetInt("LastPlayedGameMode", 0);
+                foreach (var kv in Manager.autoSaveGames)
+                {
+                    if (kv.Key != null && kv.Key.id == id) { mode = kv.Key; break; }
+                }
+            }
+
+            if (mode == null || !Manager.autoSaveGames.ContainsKey(mode))
+            {
+                Plugin.Log.LogInfo("[SaveIso] No autosaving mode active; Resume left alone.");
+                return;
+            }
+
+            var autoSave = Manager.autoSaveGames[mode];
+            Manager.ActiveSaveGame = autoSave;
+
+            Plugin.Log.LogWarning(
+                $"[SaveIso] Save list rebuilt for seed {SeedName}: " +
+                $"{(autoSave == null ? "no autosave" : "autosave '" + autoSave.fileName + "'")} for {mode.id}.");
         }
     }
 }
