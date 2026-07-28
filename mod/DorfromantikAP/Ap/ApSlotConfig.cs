@@ -59,7 +59,7 @@ namespace DorfromantikAP.Ap
                     $"[AP] Locations: {FlagChecks.Count} flag, {TerrainFlagChecks.Count} per terrain, " +
                     $"{RunFlagChecks.Count} per-run, {TerrainRunFlagChecks.Count} per-run per terrain, " +
                     $"{ScoreChecks.Count} score. " +
-                    $"Goal: {(GoalIsScore ? $"score {ScoreGoal}" : $"{FlagGoal} flags")}.");
+                    $"Goal: {(GoalIsScore ? $"score {ScoreGoal}" : $"{FlagGoal} flags")} in one run.");
             }
             catch (Exception e)
             {

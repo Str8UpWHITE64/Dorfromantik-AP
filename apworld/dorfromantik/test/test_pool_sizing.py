@@ -43,11 +43,7 @@ class TestHighScoreGoal(bases.DorfromantikTestBase):
     options = {
         "goal": "score",
         "score_goal": 20000,
-        "score_checks": 40,
-        "flag_checks": 20,
-        "terrain_flag_checks": 3,
         "tiles_per_pack": 3,
-        "terrain_packs": 1,
     }
 
     def test_packs_were_enlarged_to_fit(self) -> None:
@@ -84,18 +80,50 @@ class TestHighScoreGoal(bases.DorfromantikTestBase):
         self.assertTrue(self.multiworld.completion_condition[self.player](state))
 
 
+class TestGoalUsesMostOfThePool(bases.DorfromantikTestBase):
+    """
+    Finishing must take most of what you were given.
+
+    Both the pool and the check counts used to be set directly, which put them in
+    competition with the goal - whichever number was larger silently won. A big pool or a
+    long check list beside a modest goal produced seeds finishable at under a third of the
+    items collected, which is a dead multiworld slot. Everything is derived from the goal
+    now, and this pins that down at the short end where the mismatch was worst.
+    """
+
+    options = {
+        "goal": "score",
+        "score_goal": 1000,
+        "skill": "easy",
+        "tiles_per_pack": 5,
+    }
+
+    def test_goal_needs_most_of_the_tile_budget(self) -> None:
+        needed = data.tiles_needed_for_score(self.world.score_goal, self.world.skill)
+        pool = self.world.total_terrain_packs * self.world.pool_plan.tiles_per_pack
+
+        self.assertGreaterEqual(
+            needed / pool, 0.8,
+            f"goal needs {needed} of {pool} tiles - finishable far too early",
+        )
+
+    def test_the_goal_is_exactly_what_was_asked_for(self) -> None:
+        """The goal is the player's decision. Nothing may adjust it in either direction."""
+        self.assertEqual(1000, self.world.score_goal)
+
+    def test_no_score_check_sits_above_the_goal(self) -> None:
+        """A milestone past the goal would need a deck the goal never pays for."""
+        for threshold in locations.selected_score_thresholds(self.world):
+            self.assertLessEqual(threshold, self.world.score_goal)
+
+
 class TestMinimalPool(bases.DorfromantikTestBase):
     """The smallest seed the options allow."""
 
     options = {
         "goal": "flags",
         "flag_goal": 5,
-        "flag_checks": 5,
-        "terrain_flag_checks": 0,
-        "score_checks": 0,
         "tiles_per_pack": 3,
-        "terrain_packs": 1,
-        "quest_tiles": 1,
         "include_reward_unlocks": False,
     }
 
@@ -127,9 +155,6 @@ class TestProSkill(bases.DorfromantikTestBase):
 class TestTerrainGating(bases.DorfromantikTestBase):
     options = {
         "starting_terrains": 1,
-        "terrain_flag_checks": 5,
-        "flag_checks": 20,
-        "score_checks": 5,
     }
 
     def test_terrain_flags_require_their_terrain(self) -> None:

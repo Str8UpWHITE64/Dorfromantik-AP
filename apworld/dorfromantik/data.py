@@ -105,6 +105,19 @@ SKILL_TILES_FOR_REFERENCE: dict[str, int] = {
     "pro": 150,     # 33.3
 }
 
+# The other half of what skill means: how many of the flags a run offers you actually
+# close. Measured human play converted 70-95% of them - an 80-tile run carrying 20 quest
+# tiles finished 14 to 19 - so the four levels span exactly that observed range.
+#
+# Stored as whole percentages so the arithmetic stays in integers, for the same reason as
+# the tile table above.
+SKILL_FLAG_COMPLETION: dict[str, int] = {
+    "easy": 70,
+    "medium": 78,
+    "hard": 87,
+    "pro": 95,
+}
+
 # Used where a rate is needed without a skill in hand: the score-milestone floor, and the
 # doc note in locations.py about how expensive a score check is. Matches "easy", so those
 # estimates stay on the generous side whatever the seed picks.
@@ -169,23 +182,26 @@ def quest_tiles_needed_for_terrain_flags(count: int) -> int:
     return max(1, math.ceil(count * TERRAIN_FLAG_DILUTION / EXPECTED_RUNS))
 
 
-def quest_tiles_needed_for_run_flags(count: int) -> int:
+def quest_tiles_needed_for_run_flags(count: int, skill: str) -> int:
     """
     Flags completed *within a single run* cannot be spread over repeated attempts, so the
-    run itself must contain at least that many flag tiles. Measured human completion was
-    70-95% of the flags offered, so asking for one quest tile per required flag leaves
-    real headroom without being generous.
+    run itself has to carry the flag tiles to close that many.
+
+    You will not close every flag you are offered, so the requirement is the target
+    divided by the share this skill level converts - a weaker player is handed more flag
+    tiles to reach the same number of completions.
     """
-    return max(1, count)
+    percent = SKILL_FLAG_COMPLETION[skill]
+    return max(1, -(-count * 100 // percent))
 
 
-def quest_tiles_needed_for_terrain_run_flags(count: int) -> int:
+def quest_tiles_needed_for_terrain_run_flags(count: int, skill: str) -> int:
     """
     As above, but only a fraction of a run's flags will be the terrain in question. The
     fraction depends on how many terrains are owned, and logic must stay monotonic, so
     assume the worst case of owning all five.
     """
-    return max(1, count * TERRAIN_FLAG_DILUTION)
+    return max(1, quest_tiles_needed_for_run_flags(count, skill) * TERRAIN_FLAG_DILUTION)
 
 
 def points_per_tile(skill: str) -> float:

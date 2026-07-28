@@ -37,7 +37,10 @@ Locations:
 ## What is the goal?
 
 Whichever you choose: reach a target score in one run, or complete a target number of
-flags in total.
+flags in one run. Both ask your last run to be your best one.
+
+How much you are given to get there depends on the Skill setting — a higher one means a
+shorter deck for the same goal, so every tile has to pull more weight.
 
 ## Which items can be in another player's world?
 

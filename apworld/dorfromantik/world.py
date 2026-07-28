@@ -32,7 +32,8 @@ class DorfromantikWorld(World):
         super().__init__(*args, **kwargs)
         # Chosen in create_items and reported to the client via slot_data.
         self.starting_terrains: list[str] = []
-        # The pool sized from the goal; set in generate_early.
+        # Both derived from the goal in generate_early.
+        self.check_plan: locations.CheckPlan = None
         self.pool_plan: items.PoolPlan = None
         # Total terrain packs, including the precollected starting kit. Set in create_items.
         self.total_terrain_packs: int = 0
@@ -46,7 +47,21 @@ class DorfromantikWorld(World):
         """
         return self.options.skill.current_key
 
+    @property
+    def score_goal(self) -> int:
+        """
+        The score target. Exactly what the player asked for - never adjusted.
+
+        An earlier version raised this to match the deck when the checks demanded a longer
+        one. That was the wrong way round: the goal is the player's decision, so the checks
+        answer to it instead. See locations.checks_supported_by_goal.
+        """
+        return self.options.score_goal.value
+
     def generate_early(self) -> None:
+        # Checks first: the pool is sized against the locations, and the locations are
+        # sized against the goal.
+        self.check_plan = locations.checks_supported_by_goal(self)
         self.pool_plan = items.plan_pool(self)
 
     def create_regions(self) -> None:
@@ -91,11 +106,9 @@ class DorfromantikWorld(World):
         spoiler_handle.write(f"  Quest tiles: {quest_tiles} (most flags obtainable in one run)\n")
 
         if self.options.goal == self.options.goal.option_score:
-            goal = self.options.score_goal.value
+            goal = self.score_goal
+            chosen = self.options.score_goal.value
 
-            # The rate the granted pool actually demands, which is not the same as the
-            # skill setting's rate: flag requirements can force a longer deck than the
-            # score alone needs, and that extra length makes the goal easier.
             required = goal / tiles
             ratio = required / data.TYPICAL_POINTS_PER_TILE
             verdict = (
@@ -107,13 +120,25 @@ class DorfromantikWorld(World):
             spoiler_handle.write(
                 f"  Score goal {goal}: needs {required:.1f} points/tile "
                 f"across {tiles} tiles - {verdict}\n")
+
+            if goal > chosen:
+                spoiler_handle.write(
+                    f"    (raised from {chosen}: this seed's checks need a {tiles}-tile "
+                    f"deck, and {chosen} would have been reachable long before it arrived)\n")
         else:
-            spoiler_handle.write(f"  Flag goal: {self.options.flag_goal.value}\n")
+            goal = self.options.flag_goal.value
+            required = data.quest_tiles_needed_for_run_flags(goal, self.skill)
+            spoiler_handle.write(
+                f"  Flag goal {goal} in one run: needs {required} of the {quest_tiles} "
+                f"flag tiles in the pool, closing "
+                f"{data.SKILL_FLAG_COMPLETION[self.skill]}% of what a run offers\n")
 
     def fill_slot_data(self) -> Mapping[str, Any]:
         slot_data: dict[str, Any] = self.options.as_dict("goal", "score_goal", "flag_goal")
 
-        # The effective value, which may exceed the option.
+        # Effective values, which may exceed their options. The client must be told what it
+        # is actually working towards, or it would report the goal reached early.
+        slot_data["score_goal"] = self.score_goal
         slot_data["tiles_per_pack"] = self.pool_plan.tiles_per_pack
 
         # The mod needs to translate item names into game concepts, and the game's own

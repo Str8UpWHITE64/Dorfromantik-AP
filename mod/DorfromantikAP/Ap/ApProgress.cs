@@ -37,6 +37,19 @@ namespace DorfromantikAP.Ap
 
         internal static int BestScore { get; private set; }
 
+        /// <summary>Best of the runs that have already ended. Persisted.</summary>
+        private static int _bestRunFlags;
+
+        /// <summary>
+        /// Most flags closed in any single run, the current one included.
+        ///
+        /// Derived rather than accumulated: a running max would keep an undo's inflated
+        /// peak after SyncWithGame rolled the run back, which is the flag-goal version of
+        /// the undo exploit. Taking it from the live RunLog means a rollback lowers this
+        /// with it, and only a genuinely finished run can bank a new best.
+        /// </summary>
+        internal static int BestRunFlags => Math.Max(_bestRunFlags, RunLog.Count);
+
         internal static int TotalFlags => _bankedFlags + RunLog.Count;
         internal static int RunFlags => RunLog.Count;
 
@@ -59,6 +72,7 @@ namespace DorfromantikAP.Ap
             // file - a different seed must not inherit the old counters.
             _bankedFlags = 0;
             BestScore = 0;
+            _bestRunFlags = 0;
             BankedTerrain.Clear();
             RunLog.Clear();
             _loaded = false;
@@ -79,6 +93,11 @@ namespace DorfromantikAP.Ap
         private static void Bank()
         {
             _bankedFlags += RunLog.Count;
+
+            // Only a finished run can set the record, so an undo mid-run cannot leave an
+            // inflated peak banked behind it.
+            if (RunLog.Count > _bestRunFlags) _bestRunFlags = RunLog.Count;
+
             foreach (var terrain in RunLog)
             {
                 if (!terrain.HasValue) continue;
@@ -98,7 +117,7 @@ namespace DorfromantikAP.Ap
 
             Plugin.Log.LogInfo(
                 $"[AP] Flag completed ({terrain?.ToString() ?? "no terrain"}). " +
-                $"Total {TotalFlags}, this run {RunLog.Count}.");
+                $"Total {TotalFlags}, this run {RunLog.Count}, best run {BestRunFlags}.");
 
             Save();
             SendSatisfied();
@@ -173,6 +192,7 @@ namespace DorfromantikAP.Ap
 
                     if (key == "totalFlags") _bankedFlags = value;
                     else if (key == "bestScore") BestScore = value;
+                    else if (key == "bestRunFlags") _bestRunFlags = value;
                     else if (key.StartsWith("terrain.") &&
                              Enum.TryParse(key.Substring("terrain.".Length), out GroupTypeId id))
                     {
@@ -201,6 +221,7 @@ namespace DorfromantikAP.Ap
                 var sb = new StringBuilder();
                 sb.AppendLine($"totalFlags={TotalFlags}");
                 sb.AppendLine($"bestScore={BestScore}");
+                sb.AppendLine($"bestRunFlags={BestRunFlags}");
                 foreach (var kv in TerrainTotals()) sb.AppendLine($"terrain.{kv.Key}={kv.Value}");
 
                 File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
@@ -337,9 +358,12 @@ namespace DorfromantikAP.Ap
         {
             if (_goalReported) return;
 
+            // Both goals are single-run achievements, so both compare against the best
+            // single run - not a running total, which any number of replays would
+            // eventually satisfy regardless of how well the player was doing.
             var reached = ApSlotConfig.GoalIsScore
                 ? BestScore >= ApSlotConfig.ScoreGoal
-                : TotalFlags >= ApSlotConfig.FlagGoal;
+                : BestRunFlags >= ApSlotConfig.FlagGoal;
 
             if (!reached) return;
 

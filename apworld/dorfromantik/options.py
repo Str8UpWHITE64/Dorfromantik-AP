@@ -5,10 +5,11 @@ from Options import Choice, OptionGroup, PerGameCommonOptions, Range, Toggle
 
 class Goal(Choice):
     """
-    What finishes the seed.
+    What finishes the seed. Both are single-run achievements, so both make the last run
+    the one that matters rather than something you accumulate towards.
 
     score: reach the target score in a single run.
-    flags: complete the target number of flags in total, across all runs.
+    flags: complete the target number of flags in a single run.
     """
 
     display_name = "Goal"
@@ -19,18 +20,21 @@ class Goal(Choice):
 
 class Skill(Choice):
     """
-    How well you expect to play, which decides how many tiles a score target is worth.
+    How well you expect to play. It decides how much you are given to reach your goal, so
+    a higher setting means a shorter game where every tile has to pull more weight.
 
-    Measured Archipelago play averages about 26 points per placement, sustained flat over
-    a whole run. Pick the level nearest your own: a higher setting means a shorter deck for
-    the same goal, so every placement has to pull more weight and a wasted tile costs more.
+    Both numbers below are measured from real Archipelago play, not guessed: scoring runs
+    average about 26 points per placement, and players close 70-95% of the flags a run
+    offers them.
 
-    easy:   25.0 points per tile - 200 tiles to reach 5000
-    medium: 27.8 points per tile - 180 tiles to reach 5000
-    hard:   30.3 points per tile - 165 tiles to reach 5000
-    pro:    33.3 points per tile - 150 tiles to reach 5000
+                points/tile     tiles to reach 5000     flags closed
+    easy            25.0                200                  70%
+    medium          27.8                180                  78%
+    hard            30.3                165                  87%
+    pro             33.3                150                  95%
 
-    This affects score checks and a score goal only. Flag goals are unaffected.
+    It applies to whichever goal you picked. On Score it sets how many points a tile is
+    worth; on Flags it sets how many flag tiles you are handed per flag you must close.
     """
 
     display_name = "Skill"
@@ -58,81 +62,23 @@ class ScoreGoal(Range):
 
 class FlagGoal(Range):
     """
-    Total flags to complete when the goal is "flags". Counts across every run.
+    Flags to complete in a single run when the goal is "flags".
+
+    A single run, not a running total. That makes it the direct counterpart of Score Goal:
+    both ask the last run to be your best one, and both cost tiles to reach. Raising this
+    asks for a longer game.
+
+    How many flag tiles it buys depends on Skill, since you will not close every flag you
+    are offered - at "medium" a 20-flag goal grants 26 of them.
     """
 
     display_name = "Flag Goal"
     range_start = 5
-    range_end = 200
-    default = 50
+    range_end = 60
+    default = 15
 
 
-class FlagChecks(Range):
-    """
-    How many cumulative "Complete N Flags" locations exist.
-    """
 
-    display_name = "Flag Checks"
-    range_start = 5
-    range_end = 100
-    default = 40
-
-
-class TerrainFlagChecks(Range):
-    """
-    How many "Complete N <terrain> Flags" locations exist per terrain, for each of the
-    five terrains. These require actually owning that terrain, since flags of a terrain
-    you do not own cannot spawn at all.
-    """
-
-    display_name = "Terrain Flag Checks"
-    range_start = 0
-    range_end = 20
-    default = 5
-
-
-class RunFlagChecks(Range):
-    """
-    How many "Complete N Flags in one run" locations exist.
-
-    Unlike the cumulative flag checks, these cannot be chipped away at across attempts —
-    a single run has to carry them — so they are what make starting over feel different
-    rather than repetitive.
-    """
-
-    display_name = "Run Flag Checks"
-    range_start = 0
-    range_end = 50
-    default = 12
-
-
-class TerrainRunFlagChecks(Range):
-    """
-    How many "Complete N <terrain> Flags in one run" locations exist, per terrain.
-
-    Kept low by default: only a fraction of a run's flags will be any one terrain, so
-    these demand a lot of quest tiles.
-    """
-
-    display_name = "Terrain Run Flag Checks"
-    range_start = 0
-    range_end = 10
-    default = 3
-
-
-class ScoreChecks(Range):
-    """
-    How many "Reach N Points" locations exist, in steps of 500: 500, 1000, 1500, and so on.
-
-    These are single-run scores and the main reason to accumulate a large deck - each one
-    costs roughly 25 more tiles than the last. If you want small tile packs, keep this
-    low, or the generator will enlarge your packs to keep the highest one reachable.
-    """
-
-    display_name = "Score Checks"
-    range_start = 0
-    range_end = 40
-    default = 6
 
 
 class TilesPerPack(Range):
@@ -141,36 +87,20 @@ class TilesPerPack(Range):
 
     Tiles are the entire run: the vanilla ways of earning more mid-run are disabled, so
     a run lasts exactly as many placements as you have been given tiles.
+
+    This controls how your tiles are parcelled out, NOT how many you get. The size of the
+    pool is worked out from your goal and your checks, so that finishing takes most of
+    what you were given. Small packs mean more, smaller deliveries; large packs mean
+    fewer, chunkier ones.
+
+    If the seed cannot fit that many packs into its locations, the packs are made bigger
+    rather than the tile budget being cut.
     """
 
     display_name = "Tiles Per Pack"
     range_start = 1
     range_end = 20
     default = 3
-
-
-class TerrainPacks(Range):
-    """
-    How many tile packs exist per terrain. A terrain pack grants both tiles and a
-    heavier presence of that terrain in the mix.
-    """
-
-    display_name = "Terrain Packs"
-    range_start = 1
-    range_end = 12
-    default = 4
-
-
-class QuestTiles(Range):
-    """
-    How many "Quest Tile" items exist. Each one adds a guaranteed flag tile to every
-    run, and flags are where checks come from, so this is your rate of progress.
-    """
-
-    display_name = "Quest Tiles"
-    range_start = 1
-    range_end = 40
-    default = 15
 
 
 class StartingTerrains(Range):
@@ -201,14 +131,7 @@ class DorfromantikOptions(PerGameCommonOptions):
     skill: Skill
     score_goal: ScoreGoal
     flag_goal: FlagGoal
-    flag_checks: FlagChecks
-    terrain_flag_checks: TerrainFlagChecks
-    run_flag_checks: RunFlagChecks
-    terrain_run_flag_checks: TerrainRunFlagChecks
-    score_checks: ScoreChecks
     tiles_per_pack: TilesPerPack
-    terrain_packs: TerrainPacks
-    quest_tiles: QuestTiles
     starting_terrains: StartingTerrains
     include_reward_unlocks: IncludeRewardUnlocks
 
@@ -219,12 +142,8 @@ option_groups = [
         [Goal, Skill, ScoreGoal, FlagGoal],
     ),
     OptionGroup(
-        "Locations",
-        [FlagChecks, TerrainFlagChecks, RunFlagChecks, TerrainRunFlagChecks, ScoreChecks],
-    ),
-    OptionGroup(
         "Item Pool",
-        [TilesPerPack, TerrainPacks, QuestTiles, StartingTerrains, IncludeRewardUnlocks],
+        [TilesPerPack, StartingTerrains, IncludeRewardUnlocks],
     ),
 ]
 
@@ -232,18 +151,11 @@ option_presets = {
     "short": {
         "goal": Goal.option_flags,
         "flag_goal": 20,
-        "flag_checks": 15,
-        "terrain_flag_checks": 2,
-        "score_checks": 5,
-        "quest_tiles": 8,
-        "terrain_packs": 2,
+        "skill": Skill.option_easy,
     },
     "score attack": {
         "goal": Goal.option_score,
         "score_goal": 8000,
-        "flag_checks": 20,
-        "terrain_flag_checks": 3,
-        "score_checks": 20,
-        "terrain_packs": 8,
+        "skill": Skill.option_hard,
     },
 }

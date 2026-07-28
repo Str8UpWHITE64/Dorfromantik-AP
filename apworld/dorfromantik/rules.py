@@ -65,7 +65,7 @@ def set_all_rules(world: DorfromantikWorld) -> None:
     # Per-run flags cannot be accumulated over attempts: one run has to contain them all,
     # so the run itself must hold at least that many flag tiles.
     for count in locations.selected_run_flag_counts(world):
-        needed = data.quest_tiles_needed_for_run_flags(count)
+        needed = data.quest_tiles_needed_for_run_flags(count, world.skill)
         world.get_location(locations.run_flag_location_name(count)).access_rule = (
             lambda state, needed=needed: can_play(state, world) and quest_tiles(state, world) >= needed
         )
@@ -73,7 +73,7 @@ def set_all_rules(world: DorfromantikWorld) -> None:
     for terrain in data.TERRAINS:
         terrain_item = items.TERRAIN_ITEM_NAMES[terrain]
         for count in locations.selected_terrain_run_flag_counts(world):
-            needed = data.quest_tiles_needed_for_terrain_run_flags(count)
+            needed = data.quest_tiles_needed_for_terrain_run_flags(count, world.skill)
             name = locations.terrain_run_flag_location_name(terrain, count)
             world.get_location(name).access_rule = (
                 lambda state, terrain_item=terrain_item, needed=needed: state.has(terrain_item, player)
@@ -95,12 +95,15 @@ def set_goal_rule(world: DorfromantikWorld) -> None:
     goal_location = world.get_location("Goal")
 
     if world.options.goal == world.options.goal.option_score:
-        needed_tiles = tiles_needed_for_score(world.options.score_goal.value, world.skill)
+        needed_tiles = tiles_needed_for_score(world.score_goal, world.skill)
         goal_location.access_rule = lambda state: has_any_terrain(state, world) and (
             tiles_in_logic(state, world) >= needed_tiles
         )
     else:
-        needed = quest_tiles_needed_for_flags(world.options.flag_goal.value)
+        # A single run has to carry them all, so this is the per-run requirement - not the
+        # cumulative one, which any number of replays would eventually satisfy.
+        needed = data.quest_tiles_needed_for_run_flags(
+            world.options.flag_goal.value, world.skill)
         goal_location.access_rule = lambda state: can_play(state, world) and quest_tiles(state, world) >= needed
 
     world.multiworld.completion_condition[world.player] = lambda state: state.has("Victory", world.player)

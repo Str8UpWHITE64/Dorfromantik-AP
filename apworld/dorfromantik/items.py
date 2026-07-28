@@ -113,7 +113,7 @@ def plan_pool(world: DorfromantikWorld) -> PoolPlan:
     total_locations = _total_location_count(world)
 
     # 1. Flags first: driven by the locations and the goal, and independent of deck size.
-    required_quest_tiles = max(world.options.quest_tiles.value, _required_quest_tiles(world))
+    required_quest_tiles = _required_quest_tiles(world)
 
     if required_quest_tiles >= total_locations:
         raise ValueError(
@@ -123,12 +123,16 @@ def plan_pool(world: DorfromantikWorld) -> PoolPlan:
         )
 
     # 2. Tiles: enough for the score target, and enough to actually service the flags.
+    #
+    # Nothing here is a player-set pool size, deliberately. Asking how many tiles the pool
+    # should hold puts it in competition with the goal, and whichever number was larger
+    # won: a big pool with a small goal finished at under a third of the items collected.
+    # The deck is a consequence of what the seed asks of you, so it is derived only.
     top_score = _top_score_target(world)
     tiles = max(
         data.MIN_VIABLE_DECK,
         data.tiles_needed_for_score(top_score, world.skill) if top_score else 0,
         required_quest_tiles * data.TILES_PER_FLAG,
-        world.options.terrain_packs.value * len(data.TERRAINS) * configured_pack_size,
     )
 
     # 3. Top the flags up so a long deck is not flag-starved - but only with locations to
@@ -170,11 +174,12 @@ def _required_quest_tiles(world: DorfromantikWorld) -> int:
     for count in locations.selected_terrain_flag_counts(world):
         needed.append(data.quest_tiles_needed_for_terrain_flags(count))
     for count in locations.selected_run_flag_counts(world):
-        needed.append(data.quest_tiles_needed_for_run_flags(count))
+        needed.append(data.quest_tiles_needed_for_run_flags(count, world.skill))
     for count in locations.selected_terrain_run_flag_counts(world):
-        needed.append(data.quest_tiles_needed_for_terrain_run_flags(count))
+        needed.append(data.quest_tiles_needed_for_terrain_run_flags(count, world.skill))
     if world.options.goal == world.options.goal.option_flags:
-        needed.append(data.quest_tiles_needed_for_flags(world.options.flag_goal.value))
+        needed.append(data.quest_tiles_needed_for_run_flags(
+            world.options.flag_goal.value, world.skill))
 
     return max(needed)
 

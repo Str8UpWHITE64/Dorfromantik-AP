@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import math
+from typing import TYPE_CHECKING, NamedTuple
 
 from BaseClasses import Location
 
@@ -111,12 +112,88 @@ class DorfromantikLocation(Location):
     game = "Dorfromantik"
 
 
+class CheckPlan(NamedTuple):
+    """How many of each check the goal's deck can support."""
+
+    flag: int
+    terrain_flag: int
+    run_flag: int
+    terrain_run_flag: int
+    score: int
+
+
+def goal_tile_budget(world: DorfromantikWorld) -> int:
+    """
+    The deck the player's goal implies. Everything else is measured against this.
+
+    A score goal converts directly at the skill rate. A flag goal converts through the
+    flag tiles the run has to carry, then through the density those need: packing flags
+    tighter than TILES_PER_QUEST_TILE is what the deck sweep found starts to fail.
+    """
+    if world.options.goal == world.options.goal.option_score:
+        return data.tiles_needed_for_score(world.score_goal, world.skill)
+
+    quest_tiles = data.quest_tiles_needed_for_run_flags(
+        world.options.flag_goal.value, world.skill)
+    return max(data.MIN_VIABLE_DECK, quest_tiles * data.TILES_PER_QUEST_TILE)
+
+
+def quest_tiles_for_budget(tiles: int) -> int:
+    """Flag tiles a deck of this size carries, at the density the sweep found safe."""
+    return max(1, math.ceil(tiles / data.TILES_PER_QUEST_TILE))
+
+
+def checks_supported_by_goal(world: DorfromantikWorld) -> CheckPlan:
+    """
+    Derives the number of checks from the goal, rather than asking for it.
+
+    The goal is the player's decision and is never adjusted. That makes it the fixed point
+    everything else answers to: a check demanding a longer deck than the goal provides
+    would either be unreachable, or - if the deck were grown to fit - would let the player
+    finish long before their items arrived. Asking for both a goal and a check count let
+    the two disagree, and whichever was larger silently won.
+
+    Each cap below is the inverse of the matching requirement formula in data.py, so a
+    generated check can always be satisfied by the deck the goal pays for.
+    """
+    tiles = goal_tile_budget(world)
+    quest_tiles = quest_tiles_for_budget(tiles)
+
+    # Cumulative flags accrue across runs, so the deck's flags multiply by the number of
+    # runs logic expects a player to sit through.
+    flag = min(MAX_FLAG_CHECKS, max(5, quest_tiles * data.EXPECTED_RUNS))
+
+    # One terrain's share of those, worst case being all five owned.
+    terrain_flag = min(MAX_TERRAIN_FLAG_CHECKS,
+                       max(1, (quest_tiles * data.EXPECTED_RUNS) // data.TERRAIN_FLAG_DILUTION))
+
+    # Per-run flags cannot be spread over attempts: the run itself must carry the tiles.
+    # Note this is the inverse of quest_tiles_needed_for_run_flags, completion rate and
+    # all - not a 1:1 count. Treating a flag as costing one flag tile understated it and
+    # let the run-flag checks quietly push the deck past what the goal pays for.
+    closable = quest_tiles * data.SKILL_FLAG_COMPLETION[world.skill] // 100
+
+    run_flag = min(MAX_RUN_FLAG_CHECKS, max(0, closable - RUN_FLAG_START + 1))
+
+    terrain_run_flag = min(MAX_TERRAIN_RUN_FLAG_CHECKS,
+                           closable // data.TERRAIN_FLAG_DILUTION)
+
+    # Milestones stop at the goal. One above it would need a deck the goal never pays for.
+    reachable_score = (
+        world.score_goal if world.options.goal == world.options.goal.option_score
+        else int(tiles * data.points_per_tile(world.skill))
+    )
+    score = min(MAX_SCORE_CHECKS, reachable_score // SCORE_STEP)
+
+    return CheckPlan(flag, terrain_flag, run_flag, terrain_run_flag, score)
+
+
 def selected_flag_counts(world: DorfromantikWorld) -> list[int]:
-    return list(range(1, world.options.flag_checks.value + 1))
+    return list(range(1, world.check_plan.flag + 1))
 
 
 def selected_terrain_flag_counts(world: DorfromantikWorld) -> list[int]:
-    return list(range(1, world.options.terrain_flag_checks.value + 1))
+    return list(range(1, world.check_plan.terrain_flag + 1))
 
 
 def selected_run_flag_counts(world: DorfromantikWorld) -> list[int]:
@@ -127,15 +204,15 @@ def selected_run_flag_counts(world: DorfromantikWorld) -> list[int]:
     "Complete 1 Flag", so it is pure duplication. The per-terrain variants do start at 1,
     since getting a specific terrain's flag within a single run is a real constraint.
     """
-    return list(range(RUN_FLAG_START, RUN_FLAG_START + world.options.run_flag_checks.value))
+    return list(range(RUN_FLAG_START, RUN_FLAG_START + world.check_plan.run_flag))
 
 
 def selected_terrain_run_flag_counts(world: DorfromantikWorld) -> list[int]:
-    return list(range(1, world.options.terrain_run_flag_checks.value + 1))
+    return list(range(1, world.check_plan.terrain_run_flag + 1))
 
 
 def selected_score_indices(world: DorfromantikWorld) -> list[int]:
-    return list(range(1, world.options.score_checks.value + 1))
+    return list(range(1, world.check_plan.score + 1))
 
 
 def selected_score_thresholds(world: DorfromantikWorld) -> list[int]:
