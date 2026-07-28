@@ -1,0 +1,142 @@
+﻿from collections.abc import Mapping
+from typing import Any, TextIO
+
+from worlds.AutoWorld import World
+
+from . import data, items, locations, regions, rules, web_world
+from . import options as dorfromantik_options
+
+
+class DorfromantikWorld(World):
+    """
+    Dorfromantik is a peaceful tile-laying game about building a landscape from a
+    limited stack of hexagonal tiles. This randomizer turns that stack into your
+    inventory: the vanilla ways of earning tiles mid-run are disabled, so a run lasts
+    exactly as many placements as Archipelago has given you, and the terrain you are
+    allowed to build with - and therefore the flags you can be offered - is unlocked
+    piece by piece.
+    """
+
+    game = "Dorfromantik"
+    web = web_world.DorfromantikWebWorld()
+
+    options_dataclass = dorfromantik_options.DorfromantikOptions
+    options: dorfromantik_options.DorfromantikOptions
+
+    item_name_to_id = items.ITEM_NAME_TO_ID
+    location_name_to_id = locations.LOCATION_NAME_TO_ID
+
+    origin_region_name = locations.REGION_NAME
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        # Chosen in create_items and reported to the client via slot_data.
+        self.starting_terrains: list[str] = []
+        # The pool sized from the goal; set in generate_early.
+        self.pool_plan: items.PoolPlan = None
+        # Total terrain packs, including the precollected starting kit. Set in create_items.
+        self.total_terrain_packs: int = 0
+
+    @property
+    def skill(self) -> str:
+        """
+        The skill level as the key data.py indexes by ("easy", "medium", ...), rather than
+        the option's integer. Everything that sizes a score target goes through here, so
+        the option and the tuning table can never drift apart.
+        """
+        return self.options.skill.current_key
+
+    def generate_early(self) -> None:
+        self.pool_plan = items.plan_pool(self)
+
+    def create_regions(self) -> None:
+        regions.create_and_connect_regions(self)
+        locations.create_all_locations(self)
+
+    def set_rules(self) -> None:
+        rules.set_all_rules(self)
+
+    def create_items(self) -> None:
+        items.create_all_items(self)
+
+    def create_item(self, name: str) -> items.DorfromantikItem:
+        return items.create_item(self, name)
+
+    def get_filler_item_name(self) -> str:
+        return items.get_random_filler_item_name(self)
+
+    def write_spoiler(self, spoiler_handle: TextIO) -> None:
+        """
+        Reports the tile budget and what it implies.
+
+        In this randomizer the vanilla ways of earning tiles mid-run are disabled, so a
+        run is exactly as long as the tiles you were granted - so a score goal is really a
+        demand for a points-per-tile average, and the Skill option is what sets it. That
+        rate is invisible from the options alone, so it is spelled out here alongside what
+        real play actually achieves.
+        """
+        tiles = self.total_terrain_packs * self.pool_plan.tiles_per_pack
+        quest_tiles = sum(
+            1 for item in self.multiworld.itempool
+            if item.player == self.player and item.name == items.QUEST_TILE
+        ) + 1  # plus the precollected one
+
+        spoiler_handle.write(f"\n\nDorfromantik ({self.player_name}):\n")
+        spoiler_handle.write(
+            f"  Tiles: {self.total_terrain_packs} packs x {self.pool_plan.tiles_per_pack} "
+            f"= {tiles} total\n")
+        spoiler_handle.write(
+            f"  Skill: {self.skill} - assumes {data.points_per_tile(self.skill):.1f} points/tile "
+            f"(measured play averages {data.TYPICAL_POINTS_PER_TILE})\n")
+        spoiler_handle.write(f"  Quest tiles: {quest_tiles} (most flags obtainable in one run)\n")
+
+        if self.options.goal == self.options.goal.option_score:
+            goal = self.options.score_goal.value
+
+            # The rate the granted pool actually demands, which is not the same as the
+            # skill setting's rate: flag requirements can force a longer deck than the
+            # score alone needs, and that extra length makes the goal easier.
+            required = goal / tiles
+            ratio = required / data.TYPICAL_POINTS_PER_TILE
+            verdict = (
+                "comfortable" if ratio <= 0.9
+                else "achievable" if ratio <= 1.1
+                else "demanding" if ratio <= 1.3
+                else "very demanding"
+            )
+            spoiler_handle.write(
+                f"  Score goal {goal}: needs {required:.1f} points/tile "
+                f"across {tiles} tiles - {verdict}\n")
+        else:
+            spoiler_handle.write(f"  Flag goal: {self.options.flag_goal.value}\n")
+
+    def fill_slot_data(self) -> Mapping[str, Any]:
+        slot_data: dict[str, Any] = self.options.as_dict("goal", "score_goal", "flag_goal")
+
+        # The effective value, which may exceed the option.
+        slot_data["tiles_per_pack"] = self.pool_plan.tiles_per_pack
+
+        # The mod needs to translate item names into game concepts, and the game's own
+        # identifiers are not guessable from the player-facing names.
+        slot_data["terrain_items"] = dict(items.ITEM_NAME_TO_TERRAIN)
+        slot_data["reward_items"] = {
+            reward.name: reward.reward_id for reward in data.REWARD_UNLOCKS
+        }
+        slot_data["quest_tile_item"] = items.QUEST_TILE
+        slot_data["tile_pack_item"] = items.TILE_PACK
+        slot_data["starting_terrains"] = self.starting_terrains
+
+        # The mod builds location names itself ("Complete 3 Field Flags"), so it needs the
+        # same terrain display names this world uses. Sending them keeps one source of
+        # truth instead of the mod duplicating the table and drifting from it.
+        slot_data["terrain_display"] = dict(data.TERRAIN_DISPLAY)
+
+        # So the client can report progress against the same thresholds logic used.
+        slot_data["score_checks"] = locations.selected_score_thresholds(self)
+        slot_data["flag_checks"] = locations.selected_flag_counts(self)
+        slot_data["terrain_flag_checks"] = locations.selected_terrain_flag_counts(self)
+        slot_data["run_flag_checks"] = locations.selected_run_flag_counts(self)
+        slot_data["terrain_run_flag_checks"] = locations.selected_terrain_run_flag_counts(self)
+
+        return slot_data
+

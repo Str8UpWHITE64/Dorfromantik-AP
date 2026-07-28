@@ -1,0 +1,265 @@
+﻿from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, NamedTuple
+
+from BaseClasses import Item, ItemClassification
+
+from . import data, locations
+
+if TYPE_CHECKING:
+    from .world import DorfromantikWorld
+
+# Item ids are fixed and independent of options, so a given id always means the same
+# item regardless of how a seed was rolled.
+TERRAIN_ID_BASE = 100
+QUEST_TILE_ID = 200
+TILE_PACK_ID = 201
+REWARD_ID_BASE = 300
+
+QUEST_TILE = "Quest Tile"
+TILE_PACK = "Tile Pack"
+
+
+def _build_item_name_to_id() -> dict[str, int]:
+    ids: dict[str, int] = {}
+
+    for index, terrain in enumerate(data.TERRAINS):
+        ids[data.terrain_item_name(terrain)] = TERRAIN_ID_BASE + index
+
+    ids[QUEST_TILE] = QUEST_TILE_ID
+    ids[TILE_PACK] = TILE_PACK_ID
+
+    for index, reward in enumerate(data.REWARD_UNLOCKS):
+        ids[reward.name] = REWARD_ID_BASE + index
+
+    return ids
+
+
+ITEM_NAME_TO_ID: dict[str, int] = _build_item_name_to_id()
+
+TERRAIN_ITEM_NAMES: dict[str, str] = {
+    terrain: data.terrain_item_name(terrain) for terrain in data.TERRAINS
+}
+ITEM_NAME_TO_TERRAIN: dict[str, str] = {name: terrain for terrain, name in TERRAIN_ITEM_NAMES.items()}
+
+
+class DorfromantikItem(Item):
+    game = "Dorfromantik"
+
+
+def classification_for(name: str) -> ItemClassification:
+    # Terrain tiles gate every flag of that terrain, since the mod restricts the quest
+    # pool to terrain the player owns - a Village flag cannot even spawn without
+    # Village tiles - and they are the only tiles logic counts toward score.
+    if name in ITEM_NAME_TO_TERRAIN:
+        return ItemClassification.progression
+
+    # Flags are the check source, so how many a run contains is progression.
+    if name == QUEST_TILE:
+        return ItemClassification.progression
+
+    # Generic tiles genuinely lengthen a run, but no rule ever requires them, so they
+    # are safe as repeatable filler.
+    if name == TILE_PACK:
+        return ItemClassification.useful
+
+    # Reward unlocks are cosmetic: new tile art and biome palettes. They technically
+    # widen the quest-tile pool, but nothing in logic depends on them and they never
+    # bring a location into reach, so calling them useful would overstate their value to
+    # a filler-hunting player.
+    return ItemClassification.filler
+
+
+def create_item(world: DorfromantikWorld, name: str) -> DorfromantikItem:
+    return DorfromantikItem(name, classification_for(name), ITEM_NAME_TO_ID[name], world.player)
+
+
+def get_random_filler_item_name(world: DorfromantikWorld) -> str:
+    return TILE_PACK
+
+
+def _top_score_target(world: DorfromantikWorld) -> int:
+    targets = list(locations.selected_score_thresholds(world))
+    if world.options.goal == world.options.goal.option_score:
+        targets.append(world.options.score_goal.value)
+    return max(targets) if targets else 0
+
+
+class PoolPlan(NamedTuple):
+    """The pool sized from the seed's goal, rather than from the options in isolation."""
+
+    tiles: int
+    """Total tiles the run should be able to reach."""
+    quest_tiles: int
+    """Total flag tiles, including the precollected one."""
+    tiles_per_pack: int
+    """May exceed the option, so the required tiles fit the location budget."""
+
+
+def plan_pool(world: DorfromantikWorld) -> PoolPlan:
+    """
+    Derives the item pool from the goal.
+
+    A score goal and a flag goal both imply a run length: score needs tiles to earn
+    points on, and flags need tiles to build the groups that close them. Sizing those
+    independently via options lets a player pick a goal their pool can never reach, so
+    the goal drives the pool and the options act as minimums.
+
+    Quest tiles scale alongside, both to satisfy the flag requirements and to keep a
+    long deck from being flag-starved.
+    """
+    configured_pack_size = world.options.tiles_per_pack.value
+    total_locations = _total_location_count(world)
+
+    # 1. Flags first: driven by the locations and the goal, and independent of deck size.
+    required_quest_tiles = max(world.options.quest_tiles.value, _required_quest_tiles(world))
+
+    if required_quest_tiles >= total_locations:
+        raise ValueError(
+            f"Dorfromantik: this seed needs {required_quest_tiles} Quest Tiles but only has "
+            f"{total_locations} locations to put items in. Lower the per-run flag checks or "
+            f"the flag goal, or add more locations."
+        )
+
+    # 2. Tiles: enough for the score target, and enough to actually service the flags.
+    top_score = _top_score_target(world)
+    tiles = max(
+        data.MIN_VIABLE_DECK,
+        data.tiles_needed_for_score(top_score, world.skill) if top_score else 0,
+        required_quest_tiles * data.TILES_PER_FLAG,
+        world.options.terrain_packs.value * len(data.TERRAINS) * configured_pack_size,
+    )
+
+    # 3. Top the flags up so a long deck is not flag-starved - but only with locations to
+    #    spare. This is a quality-of-life nicety, whereas the packs are what actually make
+    #    the goal reachable, so it must never crowd them out.
+    density_target = math.ceil(tiles / data.TILES_PER_QUEST_TILE)
+    quest_ceiling = max(required_quest_tiles, total_locations // 3)
+    quest_tiles = min(max(required_quest_tiles, density_target), quest_ceiling)
+
+    # 4. Pack size: tiles arrive as items and items need locations. If the required tiles
+    #    cannot fit as separate packs, packs grow rather than overflowing the pool.
+    pack_budget = total_locations - quest_tiles
+    if pack_budget < 1:
+        raise ValueError(
+            "Dorfromantik: not enough locations to hold a usable item pool. "
+            "Raise Flag Checks or Terrain Flag Checks, or lower the goal."
+        )
+
+    tiles_per_pack = max(configured_pack_size, math.ceil(tiles / pack_budget))
+
+    return PoolPlan(tiles=tiles, quest_tiles=quest_tiles, tiles_per_pack=tiles_per_pack)
+
+
+def _total_location_count(world: DorfromantikWorld) -> int:
+    return (
+        len(locations.selected_flag_counts(world))
+        + len(data.TERRAINS) * len(locations.selected_terrain_flag_counts(world))
+        + len(locations.selected_run_flag_counts(world))
+        + len(data.TERRAINS) * len(locations.selected_terrain_run_flag_counts(world))
+        + len(locations.selected_score_indices(world))
+    )
+
+
+def _required_quest_tiles(world: DorfromantikWorld) -> int:
+    needed = [1]
+
+    for count in locations.selected_flag_counts(world):
+        needed.append(data.quest_tiles_needed_for_flags(count))
+    for count in locations.selected_terrain_flag_counts(world):
+        needed.append(data.quest_tiles_needed_for_terrain_flags(count))
+    for count in locations.selected_run_flag_counts(world):
+        needed.append(data.quest_tiles_needed_for_run_flags(count))
+    for count in locations.selected_terrain_run_flag_counts(world):
+        needed.append(data.quest_tiles_needed_for_terrain_run_flags(count))
+    if world.options.goal == world.options.goal.option_flags:
+        needed.append(data.quest_tiles_needed_for_flags(world.options.flag_goal.value))
+
+    return max(needed)
+
+
+def create_all_items(world: DorfromantikWorld) -> None:
+    plan = world.pool_plan
+    tiles_per_pack = plan.tiles_per_pack
+
+    starting_terrains = world.random.sample(
+        data.TERRAINS, min(world.options.starting_terrains.value, len(data.TERRAINS))
+    )
+    world.starting_terrains = starting_terrains
+
+    # --- terrain packs -----------------------------------------------------------
+    # Every terrain gets at least one so its flags are reachable, then the rest are
+    # spread evenly until the plan's tile budget is covered.
+    per_terrain = {terrain: 1 for terrain in data.TERRAINS}
+
+    total_needed = data.packs_needed_for_tiles(plan.tiles, tiles_per_pack)
+
+    index = 0
+    while sum(per_terrain.values()) < total_needed:
+        per_terrain[data.TERRAINS[index % len(data.TERRAINS)]] += 1
+        index += 1
+
+    # A run needs a playable deck from the very first sphere, and logic only counts
+    # terrain packs - so the starting kit has to be terrain packs, not generic tiles.
+    starting_packs = data.packs_needed_for_tiles(data.MIN_VIABLE_DECK, tiles_per_pack)
+    for offset in range(starting_packs):
+        terrain = starting_terrains[offset % len(starting_terrains)]
+        world.push_precollected(world.create_item(TERRAIN_ITEM_NAMES[terrain]))
+        per_terrain[terrain] = max(0, per_terrain[terrain] - 1)
+
+    itempool: list[Item] = []
+    for terrain, count in per_terrain.items():
+        itempool += [world.create_item(TERRAIN_ITEM_NAMES[terrain]) for _ in range(count)]
+
+    # Recorded for the spoiler: how many tiles a run can ever contain caps the score that
+    # is physically achievable, which is the thing that makes a score goal reasonable or
+    # impossible.
+    world.total_terrain_packs = sum(per_terrain.values()) + starting_packs
+
+    # --- quest tiles -------------------------------------------------------------
+    # One is granted up front: without a flag there is no way to make any check at all,
+    # so sphere 0 would otherwise be empty.
+    world.push_precollected(world.create_item(QUEST_TILE))
+
+    itempool += [world.create_item(QUEST_TILE) for _ in range(max(0, plan.quest_tiles - 1))]
+
+    # --- flavour -----------------------------------------------------------------
+    if world.options.include_reward_unlocks:
+        itempool += [world.create_item(reward.name) for reward in data.REWARD_UNLOCKS]
+
+    # --- balance against the location count --------------------------------------
+    unfilled = len(world.multiworld.get_unfilled_locations(world.player))
+    surplus = len(itempool) - unfilled
+
+    if surplus > 0:
+        # Trim the least load-bearing items first. Reward unlocks are pure flavour and
+        # can all go. Quest tiles may only be trimmed down to the number logic actually
+        # requires, and terrain packs are never touched - both are progression.
+        for reward in data.REWARD_UNLOCKS:
+            while surplus > 0:
+                match = next((item for item in itempool if item.name == reward.name), None)
+                if match is None:
+                    break
+                itempool.remove(match)
+                surplus -= 1
+
+        quest_floor = _required_quest_tiles(world)
+        while surplus > 0:
+            remaining = sum(1 for item in itempool if item.name == QUEST_TILE)
+            if remaining <= quest_floor:
+                break
+            itempool.remove(next(item for item in itempool if item.name == QUEST_TILE))
+            surplus -= 1
+
+        if surplus > 0:
+            raise ValueError(
+                f"Dorfromantik: the item pool needs {len(itempool)} items but only {unfilled} "
+                f"locations exist. Reduce Score Checks (each one raises the tiles required), "
+                f"or raise Flag Checks / Terrain Flag Checks to make room."
+            )
+
+    itempool += [world.create_filler() for _ in range(max(0, unfilled - len(itempool)))]
+
+    world.multiworld.itempool += itempool
+

@@ -1,0 +1,123 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--
+      net472, not netstandard2.0.
+
+      The netstandard build of Archipelago.MultiClient.Net connects its socket here but
+      its receive loop never delivers a packet - no exception, no close, just silence -
+      even though this runtime demonstrably supports the exact pattern that loop uses
+      (await ReceiveAsync inside Task.Run returns 517 bytes when we do it ourselves).
+
+      Targeting net472 makes NuGet resolve the client's net45 build, which binds mscorlib
+      directly rather than going through netstandard facades. That matches ACTAP, a
+      working Archipelago mod for another Mono Unity game on this same BepInEx version.
+    -->
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>DorfromantikAP</AssemblyName>
+    <RootNamespace>DorfromantikAP</RootNamespace>
+    <Version>0.1.0</Version>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- A class library does not copy its NuGet dependencies to the output folder by
+         default, but a BepInEx plugin has no host app to resolve them for it. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- Unity/BepInEx assemblies are not signed against netstandard refs; this is expected. -->
+    <NoWarn>$(NoWarn);MSB3277;CS0436</NoWarn>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup Label="BepInEx">
+    <Reference Include="BepInEx">
+      <HintPath>$(BepInExCoreDir)\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BepInExCoreDir)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Label="Game">
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(GameManagedDir)\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(GameManagedDir)\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(GameManagedDir)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lets net472 build without Visual Studio's targeting packs installed. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    The Archipelago client is vendored from the package's net40 build rather than taken
+    via PackageReference, because which build you get decides which WebSocket you get:
+
+      net35 / net40           -> websocket-sharp.dll
+      net45 / netstandard2.0  -> System.Net.WebSockets.ClientWebSocket
+
+    On this Unity Mono runtime the ClientWebSocket builds connect and then never deliver
+    a packet - no exception, no close - even though the runtime handles that exact
+    pattern correctly when we drive it ourselves. The websocket-sharp builds are what
+    the official BepInEx plugin template uses (it defaults to net35 for BepInEx 5).
+
+    net40 rather than net35 because our code uses Task and ConcurrentQueue, which do not
+    exist in .NET 3.5.
+  -->
+  <ItemGroup Label="Archipelago client (net40 build, websocket-sharp)">
+    <Reference Include="Archipelago.MultiClient.Net">
+      <HintPath>lib\Archipelago.MultiClient.Net.dll</HintPath>
+    </Reference>
+    <Reference Include="websocket-sharp">
+      <HintPath>lib\websocket-sharp.dll</HintPath>
+    </Reference>
+    <!--
+      No separate Newtonsoft.Json reference: it is merged into the client assembly above
+      (see lib/orig for the unmerged inputs, and tools/merge-apclient.ps1 to rebuild it).
+
+      Dorfromantik ships a Newtonsoft that Unity's managed stripping has trimmed to just
+      what the game calls, and it is missing DeserializeObject<T>(string, JsonConverter[])
+      which the client needs. Mono matches assembly references by simple name, so it kept
+      handing the client that stripped copy - shipping our own alongside did not help,
+      because resolution succeeded and AssemblyResolve therefore never fired. Merging
+      removes the reference entirely, so there is nothing left to mis-resolve.
+
+      Our own code picks up Newtonsoft types from the merged assembly.
+    -->
+  </ItemGroup>
+
+  <Target Name="DeployToBepInEx" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
+    <PropertyGroup>
+      <PluginDeployDir>$(BepInExDir)\plugins\DorfromantikAP</PluginDeployDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <!--
+        NuGet dependencies must ship next to the plugin: BepInEx resolves assemblies
+        from the plugin folder, not from a NuGet cache.
+
+        This deliberately includes Newtonsoft.Json even though the game ships its own.
+        Archipelago.MultiClient.Net binds to Newtonsoft.Json 11.0.0.0 while Dorfromantik
+        provides 13.0.2, and Newtonsoft is strong-named, so v11 will not resolve against
+        v13. Both versions load side by side: the game keeps using its copy, the client
+        uses ours. Game assemblies are not affected here, since every direct reference to
+        them is marked Private=false and so never lands in ReferenceCopyLocalPaths.
+      -->
+      <DeployDependency Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+    </ItemGroup>
+    <MakeDir Directories="$(PluginDeployDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PluginDeployDir)" />
+    <Copy SourceFiles="@(DeployDependency)" DestinationFolder="$(PluginDeployDir)" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) -&gt; $(PluginDeployDir)" />
+    <Message Importance="high" Text="Deployed deps: @(DeployDependency->'%(Filename)', ', ')" />
+  </Target>
+
+</Project>

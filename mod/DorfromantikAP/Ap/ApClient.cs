@@ -1,0 +1,429 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using Archipelago.MultiClient.Net;
+using Archipelago.MultiClient.Net.Enums;
+using Archipelago.MultiClient.Net.Helpers;
+using Archipelago.MultiClient.Net.MessageLog.Messages;
+using Archipelago.MultiClient.Net.Models;
+
+namespace DorfromantikAP.Ap
+{
+    /// <summary>
+    /// Owns the Archipelago connection.
+    ///
+    /// Everything the library raises - item receipts, messages, disconnects - arrives on
+    /// background threads, and Unity objects may only be touched on the main thread. So
+    /// nothing here calls into the game directly: received items are queued, and
+    /// <see cref="Pump"/> drains that queue from the main thread.
+    ///
+    /// The main-thread tick comes from a Harmony patch on TileStack.Update. This plugin's
+    /// own MonoBehaviour never ticks in Dorfromantik (the host GameObject is destroyed
+    /// during startup), but TileStack is a normal scene component that does.
+    /// </summary>
+    internal static class ApClient
+    {
+        internal const string GameName = "Dorfromantik";
+
+        private static ArchipelagoSession _session;
+        private static readonly ConcurrentQueue<ItemInfo> PendingItems = new ConcurrentQueue<ItemInfo>();
+        private static readonly ConcurrentQueue<string> PendingLog = new ConcurrentQueue<string>();
+
+        internal static volatile bool IsConnected;
+        internal static volatile bool IsConnecting;
+
+        /// <summary>Set by the connect thread, consumed once by the main thread in Pump.</summary>
+        internal static volatile bool JustConnected;
+
+        internal static Dictionary<string, object> SlotData { get; private set; } = new Dictionary<string, object>();
+
+        /// <summary>The room's seed, used to keep each multiworld's saves and progress apart.</summary>
+        internal static string SeedName { get; private set; }
+
+        /// <summary>Raised on the main thread once per received item.</summary>
+        internal static event Action<string> OnItemReceived;
+
+        /// <summary>Raised on the main thread when a connection has finished handshaking.</summary>
+        internal static event Action OnConnected;
+
+        /// <summary>
+        /// Starts connecting on a background thread and returns immediately.
+        ///
+        /// TryConnectAndLogin blocks while it waits for the server, and its internal
+        /// continuations capture Unity's SynchronizationContext - so calling it from the
+        /// main thread deadlocks: the continuation needs the main thread, which is parked
+        /// inside the call. The symptom is a login that always ends in "Connection timed
+        /// out" even though the socket and server are healthy.
+        /// </summary>
+        private static bool _tracingExceptions;
+
+        /// <summary>
+        /// Logs exceptions even when nothing observes them.
+        ///
+        /// The client library starts its receive loop with a fire-and-forget
+        /// Task.Run(PollingLoop). If that loop throws, the task is discarded, no handler
+        /// runs, and the only visible symptom is that packets never arrive - which is
+        /// exactly what we see. First-chance tracing catches the throw itself, before
+        /// anyone has a chance to swallow it.
+        /// </summary>
+        private static void StartExceptionTracing()
+        {
+            if (_tracingExceptions) return;
+            _tracingExceptions = true;
+
+            AppDomain.CurrentDomain.FirstChanceException += (sender, args) =>
+            {
+                try
+                {
+                    var e = args.Exception;
+                    var stack = e.StackTrace ?? "";
+
+                    // Only what could plausibly be the client's receive path; the game
+                    // throws and handles plenty of its own exceptions every frame.
+                    if (!stack.Contains("Archipelago") && !stack.Contains("Newtonsoft")
+                        && !stack.Contains("WebSocket") && !stack.Contains("PollingLoop"))
+                    {
+                        return;
+                    }
+
+                    var first = stack.Split('\n');
+                    PendingLog.Enqueue(
+                        $"EXCEPTION {e.GetType().Name}: {e.Message} @ " +
+                        $"{(first.Length > 0 ? first[0].Trim() : "?")}");
+                }
+                catch
+                {
+                    // never let tracing throw
+                }
+            };
+        }
+
+        internal static void BeginConnect(string host, int port, string slot, string password, bool useTls)
+        {
+            if (IsConnected || IsConnecting) return;
+
+            if (Plugin.ApTraceExceptions.Value) StartExceptionTracing();
+
+            IsConnecting = true;
+
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    ConnectBlocking(host, port, slot, password, useTls);
+                }
+                finally
+                {
+                    IsConnecting = false;
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "Dorfromantik AP Connect",
+            };
+
+            thread.Start();
+        }
+
+        private static bool ConnectBlocking(string host, int port, string slot, string password, bool useTls)
+        {
+            if (IsConnected) return true;
+
+            try
+            {
+                // Build the URI explicitly rather than using the (host, port) overload.
+                // That overload negotiates a scheme, and against a plain local server the
+                // TLS attempt is read as a malformed HTTP request - the server answers
+                // 400 Bad Request and the client just times out.
+                var scheme = useTls ? "wss" : "ws";
+                var uri = new Uri($"{scheme}://{host}:{port}");
+
+                PendingLog.Enqueue($"Using {uri}");
+                _session = ArchipelagoSessionFactory.CreateSession(uri);
+
+                _session.Items.ItemReceived += HandleItemReceived;
+                _session.MessageLog.OnMessageReceived += HandleMessage;
+                _session.Socket.ErrorReceived += HandleSocketError;
+                _session.Socket.SocketClosed += HandleSocketClosed;
+
+                // Raw packet tracing. If ConnectAsync hangs waiting for RoomInfo with no
+                // error raised, the question is whether the receive loop is reading and
+                // deserialising at all - this answers it directly rather than by inference.
+                _session.Socket.SocketOpened += () => PendingLog.Enqueue("socket opened");
+                _session.Socket.PacketReceived += packet =>
+                    PendingLog.Enqueue($"packet in: {packet?.GetType().Name ?? "<null>"}");
+
+                // Deliberately NOT TryConnectAndLogin: that helper allows only 4 seconds
+                // for the socket to connect, and under Unity's Mono the handshake can
+                // take longer than that - which surfaces as "Connection timed out" even
+                // though the socket goes on to connect successfully. Driving the two
+                // phases separately lets us use a workable timeout and, just as usefully,
+                // report which phase was slow.
+                var timeout = TimeSpan.FromSeconds(Math.Max(5f, Plugin.ApConnectTimeout.Value));
+
+                // session.ConnectAsync(), NOT session.Socket.ConnectAsync(). The socket
+                // version only opens the connection; the session version additionally
+                // waits for the server's RoomInfo, which LoginAsync requires - calling
+                // login before it arrives fails instantly with "You are not connected".
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var connectTask = _session.ConnectAsync();
+
+                if (!connectTask.Wait(timeout))
+                {
+                    PendingLog.Enqueue(
+                        $"No RoomInfo within {timeout.TotalSeconds:0}s (socket state: " +
+                        $"{(_session.Socket.Connected ? "connected" : "disconnected")}).");
+                    Cleanup();
+                    return false;
+                }
+
+                if (connectTask.IsFaulted)
+                {
+                    var fault = (Exception)connectTask.Exception;
+                    while (fault.InnerException != null) fault = fault.InnerException;
+                    PendingLog.Enqueue($"Connect failed: {fault.GetType().Name}: {fault.Message}");
+                    Cleanup();
+                    return false;
+                }
+
+                PendingLog.Enqueue($"Connected and RoomInfo received in {stopwatch.ElapsedMilliseconds} ms.");
+
+                stopwatch.Restart();
+                var loginTask = _session.LoginAsync(
+                    GameName,
+                    slot,
+                    ItemsHandlingFlags.AllItems,
+                    new Version(0, 6, 8),
+                    null,
+                    null,
+                    string.IsNullOrEmpty(password) ? null : password);
+
+                if (!loginTask.Wait(timeout))
+                {
+                    PendingLog.Enqueue($"Login did not finish within {timeout.TotalSeconds:0}s.");
+                    Cleanup();
+                    return false;
+                }
+
+                var result = loginTask.Result;
+                PendingLog.Enqueue($"Login exchange took {stopwatch.ElapsedMilliseconds} ms.");
+
+                if (!(result is LoginSuccessful success))
+                {
+                    var failure = result as LoginFailure;
+                    var reasons = failure != null ? string.Join("; ", failure.Errors) : "unknown";
+                    PendingLog.Enqueue($"Login failed: {reasons}");
+                    Cleanup();
+                    return false;
+                }
+
+                SlotData = success.SlotData != null
+                    ? new Dictionary<string, object>(success.SlotData)
+                    : new Dictionary<string, object>();
+
+                IsConnected = true;
+                JustConnected = true;
+
+                try
+                {
+                    SeedName = _session.RoomState?.Seed;
+                }
+                catch
+                {
+                    SeedName = null;
+                }
+
+                PendingLog.Enqueue($"Connected to {host}:{port} as '{slot}' (seed {SeedName ?? "unknown"}).");
+                return true;
+            }
+            catch (Exception e)
+            {
+                PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message}");
+                Cleanup();
+                return false;
+            }
+        }
+
+        internal static void Disconnect()
+        {
+            try
+            {
+                _session?.Socket?.DisconnectAsync();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"[AP] Disconnect threw: {e.Message}");
+            }
+            finally
+            {
+                Cleanup();
+            }
+        }
+
+        private static void Cleanup()
+        {
+            IsConnected = false;
+            JustConnected = false;
+            _session = null;
+        }
+
+        // ------------------------------------------------------------ background thread
+
+        private static void HandleItemReceived(ReceivedItemsHelper helper)
+        {
+            try
+            {
+                while (helper.Any())
+                {
+                    PendingItems.Enqueue(helper.DequeueItem());
+                }
+            }
+            catch (Exception e)
+            {
+                PendingLog.Enqueue($"Item receipt threw: {e.Message}");
+            }
+        }
+
+        private static void HandleMessage(LogMessage message)
+        {
+            PendingLog.Enqueue(message.ToString());
+        }
+
+        private static void HandleSocketError(Exception exception, string message)
+        {
+            // The message alone is useless here: websocket-sharp reports every handler
+            // fault as "An error has occurred during an OnMessage event", which hides the
+            // actual cause (typically a deserialisation failure). Unwrap to the innermost
+            // exception and keep the top of the stack.
+            if (exception == null)
+            {
+                PendingLog.Enqueue($"Socket error: {message}");
+                return;
+            }
+
+            var deepest = exception;
+            while (deepest.InnerException != null) deepest = deepest.InnerException;
+
+            var frame = "";
+            if (!string.IsNullOrEmpty(deepest.StackTrace))
+            {
+                var lines = deepest.StackTrace.Split('\n');
+                if (lines.Length > 0) frame = " @ " + lines[0].Trim();
+            }
+
+            PendingLog.Enqueue(
+                $"Socket error: {message} | {deepest.GetType().FullName}: {deepest.Message}{frame}");
+        }
+
+        private static void HandleSocketClosed(string reason)
+        {
+            IsConnected = false;
+            PendingLog.Enqueue($"Disconnected: {reason}");
+        }
+
+        // ------------------------------------------------------------------ main thread
+
+        /// <summary>
+        /// Drains queued work. Must only be called from the Unity main thread.
+        /// </summary>
+        internal static void Pump()
+        {
+            while (PendingLog.TryDequeue(out var line))
+            {
+                Plugin.Log.LogInfo($"[AP] {line}");
+            }
+
+            var received = false;
+            while (PendingItems.TryDequeue(out var item))
+            {
+                string name;
+                try
+                {
+                    name = item.ItemName ?? $"<id {item.ItemId}>";
+                }
+                catch
+                {
+                    name = $"<id {item.ItemId}>";
+                }
+
+                Plugin.Log.LogInfo($"[AP] Received item: {name}");
+                received = true;
+
+                try
+                {
+                    OnItemReceived?.Invoke(name);
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[AP] Item handler threw for '{name}': {e}");
+                }
+            }
+
+            if (received)
+            {
+                try
+                {
+                    OnConnected?.Invoke();
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError($"[AP] Inventory-changed handler threw: {e}");
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ outbound
+
+        internal static void SendLocations(IEnumerable<long> locationIds)
+        {
+            if (!IsConnected || _session == null) return;
+
+            try
+            {
+                var ids = new List<long>(locationIds);
+                if (ids.Count == 0) return;
+
+                _session.Locations.CompleteLocationChecks(ids.ToArray());
+                Plugin.Log.LogInfo($"[AP] Sent {ids.Count} location check(s).");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[AP] Sending locations threw: {e}");
+            }
+        }
+
+        internal static long? LocationId(string name)
+        {
+            if (_session == null) return null;
+
+            try
+            {
+                var id = _session.Locations.GetLocationIdFromName(GameName, name);
+                return id < 0 ? (long?)null : id;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        internal static void ReportGoalReached()
+        {
+            if (!IsConnected || _session == null) return;
+
+            try
+            {
+                var packet = new Archipelago.MultiClient.Net.Packets.StatusUpdatePacket
+                {
+                    Status = ArchipelagoClientState.ClientGoal
+                };
+                _session.Socket.SendPacket(packet);
+                Plugin.Log.LogInfo("[AP] Goal reported.");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[AP] Reporting goal threw: {e}");
+            }
+        }
+    }
+}

@@ -1,0 +1,36 @@
+<Project>
+
+  <!--
+    Locating your Dorfromantik install. Tried in order, first hit wins:
+
+      1. -p:GameDir=...              (a global property, so it beats everything below)
+      2. Directory.Build.local.props (your machine, never committed)
+      3. DORFROMANTIK_DIR            (environment variable)
+      4. The default Steam library   (works if you never moved it)
+
+    If none of those find the game, the build stops with a message saying so rather
+    than failing later on a missing assembly reference.
+  -->
+
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.local.props"
+          Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
+
+  <PropertyGroup>
+    <GameDir Condition="'$(GameDir)' == ''">$(DORFROMANTIK_DIR)</GameDir>
+    <!-- MSBuildProgramFiles32, not $(ProgramFiles(x86)) - the parentheses in that name
+         break MSBuild's property parsing and silently expand to an empty string. -->
+    <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\common\Dorfromantik</GameDir>
+
+    <GameManagedDir>$(GameDir)\Dorfromantik_Data\Managed</GameManagedDir>
+    <BepInExDir>$(GameDir)\BepInEx</BepInExDir>
+    <BepInExCoreDir>$(BepInExDir)\core</BepInExCoreDir>
+  </PropertyGroup>
+
+  <Target Name="ValidateGameDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GameManagedDir)\Assembly-CSharp.dll')"
+           Text="Could not find Assembly-CSharp.dll under '$(GameManagedDir)'. Steam libraries on a second drive are the usual reason. Point the build at your install with -p:GameDir=..., a DORFROMANTIK_DIR environment variable, or a Directory.Build.local.props next to this file." />
+    <Error Condition="!Exists('$(BepInExCoreDir)\BepInEx.dll')"
+           Text="Found the game but not BepInEx at '$(BepInExCoreDir)'. Install BepInEx 5.x (win-x64) into '$(GameDir)' first." />
+  </Target>
+
+</Project>
