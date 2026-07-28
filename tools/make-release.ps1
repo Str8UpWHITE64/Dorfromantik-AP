@@ -151,9 +151,13 @@ CONNECT
   For a room on archipelago.gg, also set UseTls = true.
 
 PLAY
-  Start a game in Classic mode. Your stack holds exactly the tiles Archipelago has
-  given you - when it runs out, the run ends and you start another. Completed flags
-  are sent as checks and your totals carry across runs.
+  Start runs from "Your Games > New Game", in Classic mode. Your stack holds exactly
+  the tiles Archipelago has given you - when it runs out, the run ends and you start
+  another. Completed flags are sent as checks and your totals carry across runs.
+
+  The Resume button is disabled in AP mode. The main menu runs a live game behind
+  itself as its backdrop, and that one is dealt before Archipelago answers, so
+  resuming it would give you a stand-in deck instead of your real inventory.
 
   Archipelago runs use their own save folder, so your vanilla saves, rewards and
   challenge progress are never touched.
@@ -212,3 +216,35 @@ Remove-Item $stage -Recurse -Force
 $mb = [math]::Round((Get-Item $zip).Length / 1MB, 2)
 Write-Host ""
 Write-Host "Wrote $zip ($mb MB)" -ForegroundColor Green
+
+# --- apworld ---------------------------------------------------------------------------
+# An .apworld is just the world package zipped with its folder name as the root entry.
+# Same manual entry-writing as above, for the same forward-slash reason.
+
+$worldSrc = Join-Path $repo "apworld\dorfromantik"
+if (-not (Test-Path (Join-Path $worldSrc "archipelago.json"))) {
+    throw "No archipelago.json under '$worldSrc' - that is not a packageable world."
+}
+
+$apworld = Join-Path $OutDir "dorfromantik.apworld"
+if (Test-Path $apworld) { Remove-Item $apworld -Force }
+
+$worldRoot = (Resolve-Path $worldSrc).Path.TrimEnd('\')
+$archive = [System.IO.Compression.ZipFile]::Open($apworld, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    foreach ($file in Get-ChildItem $worldRoot -Recurse -File) {
+        # __pycache__ is build output and test/ is not needed by a player's install.
+        $rel = $file.FullName.Substring($worldRoot.Length + 1)
+        if ($rel -match '(^|\\)__pycache__(\\|$)') { continue }
+        if ($rel -match '(^|\\)test(\\|$)') { continue }
+
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $file.FullName, "dorfromantik/" + $rel.Replace('\', '/'),
+            [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    }
+} finally {
+    $archive.Dispose()
+}
+
+$kb = [math]::Round((Get-Item $apworld).Length / 1KB)
+Write-Host "Wrote $apworld ($kb KB)" -ForegroundColor Green

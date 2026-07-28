@@ -12,12 +12,37 @@ you can even be offered, is unlocked piece by piece.
 The result leans into what the game already is: a score-attack roguelike you replay. A run
 that ends short is not a dead seed, just the next attempt.
 
+## Goals and options
+
+Both goals are **single-run** achievements, so your last run is the one that matters:
+
+- **Score** — reach a target score in one run.
+- **Flags** — complete a target number of flags in one run.
+
+**Skill** decides how much you are given to get there, and it means the same thing on both:
+how much of what you are handed you actually convert. Every figure is measured from real
+play rather than guessed.
+
+| Skill | Points per tile | Tiles to reach 5000 | Flags closed |
+|---|---|---|---|
+| easy | 25.0 | 200 | 70% |
+| medium | 27.8 | 180 | 78% |
+| hard | 30.3 | 165 | 87% |
+| pro | 33.3 | 150 | 95% |
+
+Everything else — deck length, flag tiles, how many checks exist — is **derived from your
+goal**. There is deliberately no option for pool size or check count: both would compete
+with the goal, and whichever number was larger would silently win, leaving seeds finishable
+long before their items arrived. `Tiles Per Pack` controls only how your tiles are parcelled
+out, not how many you get.
+
 ## Repository layout
 
 | Path | What it is |
 |---|---|
 | `apworld/dorfromantik/` | The Archipelago world — items, locations, logic, options |
 | `mod/DorfromantikAP/` | The BepInEx 5 plugin that talks to the server |
+| `tools/make-release.ps1` | Builds the drop-in release zip and the apworld |
 | `tools/merge-apclient.ps1` | Rebuilds the vendored Archipelago client (see below) |
 
 ## Playing
@@ -33,6 +58,11 @@ pointing at it. If you assemble your own install instead, set this under `[Unity
 ```ini
 dll_search_path_override = unstripped_corlib
 ```
+
+**Start runs from Your Games → New Game.** The Resume button is disabled while AP mode is
+on. Dorfromantik's main menu runs a live session as its backdrop, and that session is dealt
+before Archipelago answers — so resuming it would hand you an offline stand-in deck rather
+than your real inventory. New Game deals from your actual items.
 
 ## Building
 
