@@ -37,3 +37,7 @@ __pycache__/
 
 # Built release bundles.
 release/
+
+# Other projects' license texts, downloaded at release time. Only the release zip needs
+# them - see licenses/README.md for what to fetch and from where.
+licenses/*.txt
