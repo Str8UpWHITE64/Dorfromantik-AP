@@ -140,15 +140,19 @@ INSTALL
 
 FIRST RUN
   Launch the game once, then quit. That creates
-  BepInEx\config\io.github.dorfromantik.archipelago.cfg
+  BepInEx\config\DorfromantikAP.cfg
 
 CONNECT
-  Open that config file and set:
-    ApModeEnabled = true
-    Slot          = your slot name
-    Host / Port   = your Archipelago server
+  Open that file and fill in your room:
 
-  For a room on archipelago.gg, also set UseTls = true.
+    [Archipelago]
+    Host   = archipelago.gg   (or your server)
+    Port   = your room's port
+    Slot   = your slot name, exactly as it appears in your YAML
+    UseTls = true             (on for archipelago.gg, off for a local server)
+
+  That is everything - the randomizer is on by default. Restart the game after
+  editing.
 
 PLAY
   Start runs from "Your Games > New Game", in Classic mode. Your stack holds exactly

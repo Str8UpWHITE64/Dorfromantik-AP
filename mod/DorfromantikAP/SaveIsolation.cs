@@ -110,7 +110,7 @@ namespace DorfromantikAP
         /// </summary>
         internal static string SlotFolder()
         {
-            var slot = Sanitize(Plugin.ApSlotName.Value);
+            var slot = Sanitize(Plugin.ApSlot.Value);
             if (string.IsNullOrEmpty(slot)) slot = "default";
 
             if (!string.IsNullOrEmpty(SeedName)) return slot + "_" + SeedName;

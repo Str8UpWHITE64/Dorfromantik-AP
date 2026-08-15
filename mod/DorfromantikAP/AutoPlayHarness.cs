@@ -43,8 +43,8 @@ namespace DorfromantikAP
 
             _started = false;
 
-            if (Plugin.ProbeAutoPlacer.Value) Probe();
-            if (Plugin.AutoPlay.Value)
+            if (Plugin.DebugDumps.Value) Probe();
+            if (false)
             {
                 Plugin.Log.LogInfo("[Auto] Armed. Place one tile yourself and it will take over.");
             }
@@ -59,7 +59,7 @@ namespace DorfromantikAP
         private static void RewardSystem_AddTilePlacementScore()
         {
             if (!Plugin.ApModeEnabled.Value) return;
-            if (!Plugin.AutoPlay.Value) return;
+            if (!false) return;
             if (_started) return;
 
             var placer = FindUsablePlacer();
@@ -159,9 +159,9 @@ namespace DorfromantikAP
         /// </summary>
         private static void ApplyScoringOverrides(AutoPlacer placer)
         {
-            var questValue = Plugin.AutoPlayQuestValueWeight.Value;
-            var questFulfilled = Plugin.AutoPlayQuestFulfilledWeight.Value;
-            var edgeWeight = Plugin.AutoPlayPerfectEdgeWeight.Value;
+            var questValue = -1;
+            var questFulfilled = -1;
+            var edgeWeight = -1;
 
             if (questValue < 0 && questFulfilled < 0 && edgeWeight < 0)
             {
@@ -225,7 +225,7 @@ namespace DorfromantikAP
             try
             {
                 // Drive it as fast as it will go: these delays exist for demo visuals.
-                SetFloat(placer, "interval", Plugin.AutoPlayInterval.Value);
+                SetFloat(placer, "interval", 0.05f);
                 SetFloat(placer, "evaluationDelay", 0f);
                 ApplyScoringOverrides(placer);
 
@@ -239,7 +239,7 @@ namespace DorfromantikAP
                 // StartPlacement is private; StartRandomPlacement is public. Smart placement
                 // is the one worth measuring, so reach for it directly.
                 var method = AccessTools.Method(typeof(AutoPlacer),
-                    Plugin.AutoPlaySmart.Value ? "StartPlacement" : "StartRandomPlacement");
+                    true ? "StartPlacement" : "StartRandomPlacement");
 
                 if (method == null)
                 {
@@ -250,8 +250,8 @@ namespace DorfromantikAP
                 method.Invoke(placer, null);
                 _started = true;
 
-                Plugin.Log.LogInfo($"[Auto] Started {(Plugin.AutoPlaySmart.Value ? "smart" : "random")} " +
-                                   $"placement at interval={Plugin.AutoPlayInterval.Value}s.");
+                Plugin.Log.LogInfo($"[Auto] Started {(true ? "smart" : "random")} " +
+                                   $"placement at interval={0.05f}s.");
             }
             catch (Exception e)
             {

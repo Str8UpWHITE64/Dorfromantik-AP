@@ -27,12 +27,22 @@ never installed. The mod download includes an `unstripped_corlib` folder to fix 
 ## Installing the mod
 
 Place the mod DLL in `BepInEx/plugins/DorfromantikAP/`, then launch the game once to
-generate `BepInEx/config/io.github.dorfromantik.archipelago.cfg`.
+generate `BepInEx/config/DorfromantikAP.cfg`.
 
 ## Connecting
 
-Set `ApModeEnabled = true` in that config file, along with your slot name and the server
-address.
+Open `BepInEx\config\DorfromantikAP.cfg` and fill in your room:
+
+```ini
+[Archipelago]
+Host = archipelago.gg     # or your server
+Port = 12345              # your room's port
+Slot = your slot name     # exactly as it appears in your YAML
+UseTls = true             # on for archipelago.gg, off for a local server
+```
+
+That is everything. The randomizer is on by default, so there is no separate switch to
+find. Restart the game after editing.
 
 Archipelago runs use their own save folder (`Archipelago/<slot>/` inside the game's save
 directory), so your vanilla saves, rewards and challenge progress are never touched.

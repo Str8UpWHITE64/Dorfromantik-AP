@@ -49,6 +49,10 @@ out, not how many you get.
 
 See the [setup guide](apworld/dorfromantik/docs/setup_en.md) for the full walkthrough.
 
+**To connect**, fill in your room in `BepInEx\config\DorfromantikAP.cfg` — `Host`, `Port`,
+`Slot`, and `UseTls` (on for archipelago.gg, off for a local server). The randomizer is on
+by default, so that is the whole setup.
+
 One thing is worth repeating here, because it looks like a broken install rather than a
 missing step: **Dorfromantik ships a stripped `mscorlib.dll`, and BepInEx crashes the game
 at startup without a complete one — silently, with no log file at all.** The release

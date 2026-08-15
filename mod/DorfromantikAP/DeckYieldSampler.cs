@@ -38,7 +38,7 @@ namespace DorfromantikAP
             private static void TileStack_Setup(TileStack __instance)
             {
                 if (!Plugin.ApModeEnabled.Value) return;
-                if (!Plugin.SampleDeckYield.Value) return;
+                if (!false) return;
                 Run(__instance);
             }
         }
@@ -65,7 +65,7 @@ namespace DorfromantikAP
             // Sampling must be invisible to the run.
             var savedTiles = generator.GeneratedTileCount;
             var savedQuests = generator.GeneratedQuestCount;
-            var deckCount = Mathf.Clamp(Plugin.SampleDeckCount.Value, 1, 2000);
+            var deckCount = Mathf.Clamp(300, 1, 2000);
 
             var json = new StringBuilder();
             json.Append("{\n  \"deckCount\": ").Append(deckCount).Append(",\n  \"inventories\": [\n");
@@ -110,11 +110,11 @@ namespace DorfromantikAP
         private static List<string> BuildSweepList()
         {
             var result = new List<string>();
-            var configured = Plugin.SampleInventories.Value;
+            var configured = "";
 
             if (string.IsNullOrEmpty(configured))
             {
-                result.Add(Plugin.TestInventory.Value);
+                result.Add("");
                 return result;
             }
 

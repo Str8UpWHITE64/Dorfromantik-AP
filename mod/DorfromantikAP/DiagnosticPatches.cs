@@ -23,7 +23,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(RewardLibrary), nameof(RewardLibrary.Setup))]
         private static void RewardLibrary_Setup(RewardLibrary __instance)
         {
-            if (!Plugin.DumpProgressionTables.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
 
             try
             {
@@ -70,7 +70,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(SessionQuestManager), nameof(SessionQuestManager.Setup))]
         private static void SessionQuestManager_Setup(SessionQuestManager __instance)
         {
-            if (!Plugin.DumpProgressionTables.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
 
             try
             {
@@ -135,7 +135,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(BinarySaveLoad), "ConstructPath")]
         private static void BinarySaveLoad_ConstructPath(string path, string __result)
         {
-            if (!Plugin.LogSavePaths.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
             Plugin.Log.LogInfo($"[SavePath] '{path}' -> '{__result}'");
         }
 
@@ -159,7 +159,7 @@ namespace DorfromantikAP
             {
                 SaveIsolation.Manager = __instance;
 
-                if (!Plugin.LogSavePaths.Value) return;
+                if (!Plugin.DebugDumps.Value) return;
 
                 var root = Path.Combine(Constants.persistentDataPath, "Saves");
                 var found = Directory.Exists(root) ? Directory.GetFiles(root, "*.sav").Length : -1;

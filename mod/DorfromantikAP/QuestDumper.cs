@@ -33,7 +33,7 @@ namespace DorfromantikAP
             [HarmonyPatch(typeof(TileStack), nameof(TileStack.Setup))]
             private static void TileStack_Setup()
             {
-                if (!Plugin.DumpQuests.Value) return;
+                if (!Plugin.DebugDumps.Value) return;
                 TryDump();
             }
         }

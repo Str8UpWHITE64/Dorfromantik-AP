@@ -40,7 +40,7 @@ namespace DorfromantikAP
         private static void RewardSystem_GameOver(RewardSystem __instance)
         {
             if (!Plugin.ApModeEnabled.Value) return;
-            if (!Plugin.MeasureConnectivity.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
             Measure(__instance, "end");
         }
 
@@ -57,9 +57,9 @@ namespace DorfromantikAP
         private static void RewardSystem_AddTilePlacementScore(RewardSystem __instance)
         {
             if (!Plugin.ApModeEnabled.Value) return;
-            if (!Plugin.MeasureConnectivity.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
 
-            var interval = Plugin.ConnectivitySampleInterval.Value;
+            var interval = 0;
             if (interval <= 0) return;
             if (__instance.PlacedTileCount <= 0) return;
             if (__instance.PlacedTileCount % interval != 0) return;
@@ -131,7 +131,7 @@ namespace DorfromantikAP
 
                     rows.Add(string.Join(",", new[]
                     {
-                        Csv(Plugin.TestInventory.Value),
+                        Csv(""),
                         phase,
                         groupType.id.ToString(),
                         groupCount.ToString(CultureInfo.InvariantCulture),
@@ -144,7 +144,7 @@ namespace DorfromantikAP
                         rewardSystem.Score.ToString(CultureInfo.InvariantCulture),
                         rewardSystem.QuestFulfilledCount.ToString(CultureInfo.InvariantCulture),
                         rewardSystem.QuestFailedCount.ToString(CultureInfo.InvariantCulture),
-                        Plugin.AutoPlay.Value ? (Plugin.AutoPlaySmart.Value ? "auto-smart" : "auto-random") : "manual"
+                        false ? (true ? "auto-smart" : "auto-random") : "manual"
                     }));
                 }
 

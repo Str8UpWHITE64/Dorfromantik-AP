@@ -114,7 +114,7 @@ namespace DorfromantikAP
 
         private static void GateQuestPool(TileStack tileStack, HashSet<GroupTypeId> ownedTerrain)
         {
-            if (!Plugin.GateQuestPool.Value) return;
+            if (!Plugin.GateQuestPool) return;
 
             try
             {

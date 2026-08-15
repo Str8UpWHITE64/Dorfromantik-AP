@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
@@ -8,62 +9,64 @@ using HarmonyLib;
 namespace DorfromantikAP
 {
     /// <summary>
-    /// Phase 1 scaffold: proves the BepInEx + Harmony toolchain end to end.
+    /// Entry point: reads the config, then applies every patch class.
     ///
-    /// This build is deliberately READ-ONLY. It never writes a save file and never
-    /// alters reward or challenge state, so it cannot damage existing progress.
-    /// Save redirection lands in Phase 4, gated behind <see cref="ApModeEnabled"/>.
+    /// The config is deliberately small. Anything a seed depends on comes from the server
+    /// rather than from a setting, so a player cannot produce a run their own multiworld
+    /// disagrees with; what remains is the room to connect to, one switch to turn the
+    /// randomizer off, and a few troubleshooting knobs.
     /// </summary>
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public class Plugin : BaseUnityPlugin
     {
         public const string PluginGuid = "io.github.dorfromantik.archipelago";
         public const string PluginName = "Dorfromantik Archipelago";
-        public const string PluginVersion = "0.1.0";
+        public const string PluginVersion = "0.1.1";
 
         internal static ManualLogSource Log;
 
-        /// <summary>
-        /// Master switch for anything that mutates game state. Phase 1 honours this by
-        /// simply having nothing to switch on; every later phase must check it before
-        /// touching rewards, challenges, or save paths.
-        /// </summary>
-        internal static ConfigEntry<bool> ApModeEnabled;
-        internal static ConfigEntry<string> ApSlotName;
-        internal static ConfigEntry<bool> ApConnect;
+        // ------------------------------------------------------------------ what a player sets
         internal static ConfigEntry<string> ApHost;
         internal static ConfigEntry<int> ApPort;
         internal static ConfigEntry<string> ApSlot;
         internal static ConfigEntry<string> ApPassword;
-        internal static ConfigEntry<float> ApReconnectSeconds;
         internal static ConfigEntry<bool> ApUseTls;
-        internal static ConfigEntry<bool> ApProbeSocket;
+
+        /// <summary>
+        /// Master switch for everything that mutates game state. On by default - installing
+        /// this mod is the act of asking for Archipelago - but it can be turned off to play
+        /// vanilla without uninstalling.
+        /// </summary>
+        internal static ConfigEntry<bool> ApModeEnabled;
+
+        // ---------------------------------------------------------------------- advanced
+        internal static ConfigEntry<float> ApReconnectSeconds;
         internal static ConfigEntry<float> ApConnectTimeout;
         internal static ConfigEntry<bool> ApTraceExceptions;
 
-        internal static ConfigEntry<bool> DumpProgressionTables;
-        internal static ConfigEntry<bool> LogSavePaths;
-        internal static ConfigEntry<string> TestInventory;
-        internal static ConfigEntry<float> QuestTileProbability;
-        internal static ConfigEntry<bool> GateQuestPool;
-        internal static ConfigEntry<bool> SampleDeckYield;
-        internal static ConfigEntry<int> SampleDeckCount;
-        internal static ConfigEntry<string> SampleInventories;
-        internal static ConfigEntry<bool> MeasureConnectivity;
-        internal static ConfigEntry<int> ConnectivitySampleInterval;
-        internal static ConfigEntry<bool> ProbeAutoPlacer;
-        internal static ConfigEntry<bool> AutoPlay;
-        internal static ConfigEntry<bool> AutoPlaySmart;
-        internal static ConfigEntry<float> AutoPlayInterval;
-        internal static ConfigEntry<int> AutoPlayQuestValueWeight;
-        internal static ConfigEntry<int> AutoPlayQuestFulfilledWeight;
-        internal static ConfigEntry<int> AutoPlayPerfectEdgeWeight;
-        internal static ConfigEntry<ForcedTerrain> ForceTerrain;
-        internal static ConfigEntry<bool> DumpElementYield;
-        internal static ConfigEntry<bool> DumpQuests;
-        internal static ConfigEntry<bool> DumpConfig;
-        internal static ConfigEntry<bool> DumpQuestTiles;
+        /// <summary>
+        /// Writes the game's own tables and this mod's measurements to JSON beside the
+        /// plugin. One switch for the whole research toolkit, which is off for players: it
+        /// is how the tuning constants were derived, and how they would be re-derived if a
+        /// game update moved them.
+        /// </summary>
+        internal static ConfigEntry<bool> DebugDumps;
 
+        // ------------------------------------------------------------------------ fixed
+        // Formerly settings, now constants. Each is either load-bearing for the randomizer
+        // (so making it optional only creates broken seeds) or a research knob no player
+        // has a reason to touch.
+
+        /// <summary>Restrict the quest pool to owned terrain. Core to how gating works.</summary>
+        internal const bool GateQuestPool = true;
+
+        /// <summary>
+        /// Chance a drawn tile is a flag tile. The vanilla curve decays to 0.05, which
+        /// starves a short AP deck of the flags its checks are made of.
+        /// </summary>
+        internal const float QuestTileProbability = 0.2f;
+
+        private ConfigFile _cfg;
         private Harmony _harmony;
         private int _tickCount;
 
@@ -71,173 +74,66 @@ namespace DorfromantikAP
         {
             Log = Logger;
 
+            // BepInEx names the config after the plugin GUID by default, which produces
+            // "io.github.dorfromantik.archipelago.cfg" - accurate and unhelpful. Players
+            // have to find and edit this file, so it gets a name they can recognise.
+            _cfg = new ConfigFile(
+                Path.Combine(Paths.ConfigPath, "DorfromantikAP.cfg"), true, Info.Metadata);
 
-            ApModeEnabled = Config.Bind(
-                "General", "ApModeEnabled", false,
-                "Enable Archipelago mode. While false the mod is strictly read-only and vanilla play is " +
-                "completely untouched. While true: saves are redirected into a per-slot Archipelago " +
-                "folder, and the vanilla tile faucets (perfect placement, quest rewards) are disabled " +
-                "so run length is bounded by the AP inventory.");
+            // ------------------------------------------------------------ [Archipelago]
+            // Bound in the order a player reads them; BepInEx sorts sections but not entries.
 
-            ApSlotName = Config.Bind(
-                "General", "ApSlotName", "default",
-                "Slot/seed name. Saves for this slot live under " +
-                "<persistentDataPath>/Archipelago/<slot>/, keeping seeds separate from each other and " +
-                "from vanilla. Only letters, digits, '-' and '_' are kept.");
+            ApHost = _cfg.Bind(
+                "Archipelago", "Host", "archipelago.gg",
+                "Server hostname. Use 'localhost' for a server running on this machine.");
 
-            DumpProgressionTables = Config.Bind(
-                "Diagnostics", "DumpProgressionTables", true,
-                "Dump the reward and challenge tables to progression_dump.json once loaded. Read-only.");
+            ApPort = _cfg.Bind(
+                "Archipelago", "Port", 38281,
+                "Server port. Rooms on archipelago.gg give you one when you host.");
 
-            LogSavePaths = Config.Bind(
-                "Diagnostics", "LogSavePaths", false,
-                "Log every save/load path the game resolves. Read-only reconnaissance for save isolation, " +
-                "which is now done - this fires several times per placement and drowns out everything else.");
+            ApSlot = _cfg.Bind(
+                "Archipelago", "Slot", "",
+                "Your player name in the multiworld, exactly as it appears in your YAML.");
 
-            DumpElementYield = Config.Bind(
-                "Diagnostics", "DumpElementYield", true,
-                "Dump the per-(GroupType, SegmentType) element yield table to element_yield.json " +
-                "when a run starts. Read-only; this is the input for Archipelago logic.");
+            ApPassword = _cfg.Bind(
+                "Archipelago", "Password", "",
+                "Room password. Leave empty if the room has none.");
 
-            DumpQuests = Config.Bind(
-                "Diagnostics", "DumpQuests", true,
-                "Dump quest definitions (targets, difficulty scaling, tile rewards) and GroupType " +
-                "metadata to quest_dump.json when a run starts. Read-only.");
+            ApUseTls = _cfg.Bind(
+                "Archipelago", "UseTls", true,
+                "Connect with wss:// instead of ws://. Rooms hosted on archipelago.gg need " +
+                "this on; a server on your own machine usually needs it off.");
 
-            ApConnect = Config.Bind(
-                "Archipelago", "Connect", false,
-                "Connect to an Archipelago server. When false the mod runs offline against " +
-                "TestInventory, which is how all the deck and terrain work was developed and tested.");
+            ApModeEnabled = _cfg.Bind(
+                "Archipelago", "ApModeEnabled", true,
+                "Play the Archipelago randomizer. While on, your tile stack comes from the " +
+                "multiworld, the vanilla ways of earning tiles mid-run are disabled, and " +
+                "saves are redirected into their own folder so vanilla progress is never " +
+                "touched. Turn off to play the game normally without uninstalling the mod.");
 
-            ApHost = Config.Bind("Archipelago", "Host", "localhost", "Archipelago server hostname.");
-            ApPort = Config.Bind("Archipelago", "Port", 38281, "Archipelago server port.");
-            ApSlot = Config.Bind("Archipelago", "Slot", "", "Your slot name in the multiworld.");
-            ApPassword = Config.Bind("Archipelago", "Password", "", "Room password, if the room has one.");
+            // ------------------------------------------------------- [Troubleshooting]
 
-            ApUseTls = Config.Bind(
-                "Archipelago", "UseTls", false,
-                "Connect with wss:// instead of ws://. Local servers and most self-hosted rooms are " +
-                "plain ws; hosted rooms on archipelago.gg need this on.");
-
-            ApTraceExceptions = Config.Bind(
-                "Archipelago", "TraceExceptions", true,
-                "Log exceptions thrown inside the client library even when nothing observes them. " +
-                "Its receive loop is fire-and-forget, so a fault there is otherwise completely silent.");
-
-            ApConnectTimeout = Config.Bind(
-                "Archipelago", "ConnectTimeoutSeconds", 30f,
-                "How long to allow for the socket handshake and for the login exchange, each. The " +
-                "client library's own helper hardcodes 4 seconds, which is not always enough under " +
-                "Unity's Mono.");
-
-            ApProbeSocket = Config.Bind(
-                "Archipelago", "ProbeSocket", false,
-                "Diagnostic: on run start, test TCP reachability and whether this runtime's " +
-                "ClientWebSocket can complete a handshake. Use when a connection times out with no " +
-                "other error.");
-
-            ApReconnectSeconds = Config.Bind(
-                "Archipelago", "ReconnectSeconds", 10f,
+            ApReconnectSeconds = _cfg.Bind(
+                "Troubleshooting", "ReconnectSeconds", 10f,
                 "Seconds to wait between connection attempts.");
 
-            DumpQuestTiles = Config.Bind(
-                "Diagnostics", "DumpQuestTiles", true,
-                "Dump the quest-tile pool (prefabs, their terrain, and which quests each can host) " +
-                "to quest_tiles.json when a run starts. Read-only.");
+            ApConnectTimeout = _cfg.Bind(
+                "Troubleshooting", "ConnectTimeoutSeconds", 30f,
+                "How long to allow for the socket handshake and for the login exchange, " +
+                "each. The client library's own helper hardcodes 4 seconds, which is not " +
+                "always enough under Unity's Mono.");
 
-            TestInventory = Config.Bind(
-                "General", "TestInventory", "Forest:5,Agriculture:5,Grass:5",
-                "Stand-in for the Archipelago inventory until the client exists. Format " +
-                "'Name:Count,Name:Count'. Valid names: Grass, Village, Forest, Agriculture, " +
-                "TrainTracks, Water. The run's stack is exactly this many tiles. Only used when " +
-                "ApModeEnabled is true.");
+            ApTraceExceptions = _cfg.Bind(
+                "Troubleshooting", "TraceExceptions", true,
+                "Log exceptions thrown inside the client library even when nothing observes " +
+                "them. Its receive loop is fire-and-forget, so a fault there is otherwise " +
+                "completely silent. Leave on unless the log is too noisy.");
 
-            SampleDeckYield = Config.Bind(
-                "Diagnostics", "SampleDeckYield", false,
-                "Simulate many complete decks at run start and report per-terrain element totals " +
-                "(min/median/mean/max) to the log and deck_yield_sample.json. These are the numbers " +
-                "Archipelago logic should be written against. Costs a few seconds; off by default.");
-
-            SampleDeckCount = Config.Bind(
-                "Diagnostics", "SampleDeckCount", 300,
-                "How many decks to simulate per inventory when SampleDeckYield is enabled.");
-
-            SampleInventories = Config.Bind(
-                "Diagnostics", "SampleInventories", "",
-                "Semicolon-separated inventories to sweep, e.g. " +
-                "'Forest:5,Agriculture:5,Tiles:5;Forest:14,Agriculture:1'. Leave empty to sample only " +
-                "the active TestInventory. Sampling restores the run's real weights afterwards.");
-
-            MeasureConnectivity = Config.Bind(
-                "Diagnostics", "MeasureConnectivity", true,
-                "At the end of each run, record what fraction of each terrain's elements ended up in " +
-                "a single connected group. Appends to connectivity_samples.csv. This is the missing " +
-                "term in the Archipelago logic rule; every run you play adds a data point.");
-
-            ConnectivitySampleInterval = Config.Bind(
-                "Diagnostics", "ConnectivitySampleInterval", 0,
-                "Also sample connectivity every N placed tiles, not just at the end of the run. Lets " +
-                "one long auto-played run produce the whole board-size curve. 0 disables.");
-
-            ProbeAutoPlacer = Config.Bind(
-                "Diagnostics", "ProbeAutoPlacer", true,
-                "Report whether the game's built-in AutoPlacer exists in the scene and has its " +
-                "dependencies wired. Read-only unless AutoPlay is also enabled.");
-
-            AutoPlay = Config.Bind(
-                "Diagnostics", "AutoPlay", false,
-                "Let the AutoPlacer play the run automatically. Used to measure connectivity at deck " +
-                "sizes that are impractical to play by hand. Requires ProbeAutoPlacer.");
-
-            AutoPlaySmart = Config.Bind(
-                "Diagnostics", "AutoPlaySmart", true,
-                "true uses AutoPlacer's scoring placement (a competent player, an upper bound on " +
-                "connectivity); false uses random placement (a lower bound).");
-
-            AutoPlayInterval = Config.Bind(
-                "Diagnostics", "AutoPlayInterval", 0.05f,
-                "Seconds between automated placements. The stock value is 0.5 for demo visuals; " +
-                "lower runs faster but slot evaluation slows as the board grows.");
-
-            AutoPlayQuestValueWeight = Config.Bind(
-                "Diagnostics", "AutoPlayQuestValueWeight", -1,
-                "Override AutoPlacer's score per point of quest progress. -1 keeps the stock value. " +
-                "The stock weighting favours matching edges, so on sparse terrain (Water, TrainTracks) " +
-                "it matches grass and ignores the terrain entirely. Raise this to make it pursue groups.");
-
-            AutoPlayQuestFulfilledWeight = Config.Bind(
-                "Diagnostics", "AutoPlayQuestFulfilledWeight", -1,
-                "Override AutoPlacer's score for fulfilling a quest. -1 keeps the stock value.");
-
-            AutoPlayPerfectEdgeWeight = Config.Bind(
-                "Diagnostics", "AutoPlayPerfectEdgeWeight", -1,
-                "Override AutoPlacer's score per perfectly matched edge. -1 keeps the stock value. " +
-                "Lowering it stops grass-on-grass matching from dominating placement.");
-
-            GateQuestPool = Config.Bind(
-                "General", "GateQuestPool", true,
-                "Restrict the quest-tile pool to terrain present in your inventory, so flags always " +
-                "match your deck. Uses the game's own ExcludeTypes mechanism on a cloned config, so " +
-                "vanilla play is unaffected. Only used when ApModeEnabled is true.");
-
-            QuestTileProbability = Config.Bind(
-                "General", "QuestTileProbability", 0.2f,
-                "Chance that a drawn stack tile is a quest (flag) tile instead of one of your own. " +
-                "Vanilla uses a curve from 1.0 at zero active quests down to 0.05 at eight, which " +
-                "crowds out a short AP deck. Set -1 to restore the vanilla curve. Only used when " +
-                "ApModeEnabled is true.");
-
-            DumpConfig = Config.Bind(
-                "Diagnostics", "DumpConfig", true,
-                "Dump tile-economy and quest-difficulty tuning constants to config_dump.json when a " +
-                "run starts, including the questRewardByScore curve. Read-only.");
-
-            ForceTerrain = Config.Bind(
-                "Experiments", "ForceTerrain", ForcedTerrain.Off,
-                "EXPERIMENT: force every generated tile to a single terrain, to prove exact tile " +
-                "construction works. 'Grass' builds a tile with no segments at all. WARNING: while " +
-                "this is not Off, the vanilla generator is bypassed and NO quest tiles/flags spawn. " +
-                "Diagnostic only - do not play a real run with this enabled.");
+            DebugDumps = _cfg.Bind(
+                "Troubleshooting", "DebugDumps", false,
+                "Write the game's reward, quest and tuning tables - plus this mod's own " +
+                "deck and connectivity measurements - to JSON files beside the plugin. " +
+                "Read-only, and only useful for developing the randomizer itself.");
 
             Log.LogInfo($"{PluginName} v{PluginVersion} starting up.");
             if (ApModeEnabled.Value)
@@ -287,12 +183,6 @@ namespace DorfromantikAP
 
             Ap.ApClient.OnItemReceived += Ap.ApRuntime.HandleItem;
             Ap.ApClient.OnConnected += Ap.ApRuntime.HandleInventoryChanged;
-
-            if (ForceTerrain.Value != ForcedTerrain.Off)
-            {
-                Log.LogWarning($"ForceTerrain={ForceTerrain.Value} - vanilla tile generation is " +
-                               "bypassed and no flags will spawn. Diagnostic mode.");
-            }
 
             // Log the resolved targets by name, not just a count. A bare count is
             // indistinguishable from patches that bound to nothing we care about.

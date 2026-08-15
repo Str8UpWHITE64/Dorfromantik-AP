@@ -28,7 +28,6 @@ namespace DorfromantikAP.Ap
         private static void TileStack_Update()
         {
             if (!Plugin.ApModeEnabled.Value) return;
-            if (!Plugin.ApConnect.Value) return;
 
             EnsureConnected();
 

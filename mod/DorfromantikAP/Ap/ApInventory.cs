@@ -108,8 +108,7 @@ namespace DorfromantikAP.Ap
         }
 
         /// <summary>
-        /// Converts the inventory into the shape the deck builder consumes, so a connected
-        /// run and an offline TestInventory run take exactly the same code path.
+        /// Converts the inventory into the shape the deck builder consumes.
         ///
         /// Terrain pack *counts* become generation weights directly - that is the whole
         /// point of the combined item design: receiving forest tiles both lengthens the

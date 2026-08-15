@@ -29,7 +29,7 @@ namespace DorfromantikAP.Ap
         [HarmonyPatch(typeof(TileStack), nameof(TileStack.Setup))]
         private static void TileStack_Setup()
         {
-            if (!Plugin.ApProbeSocket.Value) return;
+            if (!Plugin.DebugDumps.Value) return;
             if (_probed) return;
             _probed = true;
 

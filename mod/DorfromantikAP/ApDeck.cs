@@ -66,9 +66,9 @@ namespace DorfromantikAP
         internal static InventorySpec Current { get; private set; } = new InventorySpec();
 
         /// <summary>
-        /// True while the live run was dealt from TestInventory rather than the real
-        /// Archipelago inventory. Starts true: nothing has been dealt yet, and the menu
-        /// backdrop that exists before the first deal is exactly what must not be resumed.
+        /// True while the live run was not dealt from the Archipelago inventory. Starts
+        /// true: nothing has been dealt yet, and the menu backdrop that exists before the
+        /// first deal is exactly what must not be resumed into.
         /// </summary>
         internal static bool CurrentRunIsOffline { get; private set; } = true;
 
@@ -169,38 +169,41 @@ namespace DorfromantikAP
         {
             if (!Plugin.ApModeEnabled.Value) return;
 
-            // A live Archipelago inventory takes precedence; TestInventory is the offline
-            // stand-in that the deck and terrain work was developed against.
             var connected = Ap.ApClient.IsConnected && Ap.ApInventory.Ready;
 
-            if (!connected && Plugin.ApConnect.Value)
+            if (!connected)
             {
                 // The deck is fixed when the run starts, so starting before the connection
-                // completes silently gives you the offline stand-in instead of your real
-                // inventory - which looks like the mod doing nothing at all.
+                // completes would silently give a vanilla stack instead of the inventory.
+                // Leave the stack alone and say so, rather than dealing a run the player
+                // would have to throw away.
                 Plugin.Log.LogWarning(
-                    "[Deck] Not connected to Archipelago yet - this run uses TestInventory. " +
-                    "Wait for 'Connected to ...' in the log before starting a run.");
+                    "[Deck] Not connected to Archipelago yet - leaving the vanilla stack " +
+                    "alone. Wait for 'Connected to ...' in the log before starting a run.");
             }
 
-            var spec = connected ? Ap.ApInventory.ToSpec() : Parse(Plugin.TestInventory.Value);
+            if (!connected)
+            {
+                CurrentRunIsOffline = true;
+                return;
+            }
+
+            var spec = Ap.ApInventory.ToSpec();
 
             if (spec.StackSize <= 0)
             {
                 Plugin.Log.LogWarning(
-                    connected
-                        ? "[Deck] Archipelago inventory is empty - falling back to vanilla stack."
-                        : "[Deck] TestInventory is empty - falling back to vanilla stack.");
+                    "[Deck] Archipelago inventory is empty - falling back to vanilla stack.");
+                CurrentRunIsOffline = true;
                 return;
             }
 
-            Plugin.Log.LogInfo($"[Deck] Source: {(connected ? "Archipelago" : "TestInventory")}");
+            Plugin.Log.LogInfo("[Deck] Source: Archipelago");
 
-            // Whether the live run was dealt from the real inventory. The main menu builds a
-            // playable session as its backdrop before Archipelago answers, and its Resume
-            // button simply hands that session to the player - so ResumeGuard needs to know
-            // this run is the offline stand-in and not something worth resuming into.
-            CurrentRunIsOffline = !connected;
+            // The menu builds a playable session as its backdrop before Archipelago answers,
+            // and Resume simply hands that session over - so ResumeGuard needs to know this
+            // run came from the real inventory and is worth resuming into.
+            CurrentRunIsOffline = false;
 
             Current = spec;
             BuildQuestSchedule(spec);

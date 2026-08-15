@@ -46,7 +46,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(TileGenerator), nameof(TileGenerator.GenerateTile))]
         private static bool GenerateTile_Prefix(TileGenerator __instance, Tile baseTile, ref Tile __result)
         {
-            var forced = Plugin.ForceTerrain.Value;
+            var forced = ForcedTerrain.Off;
             if (forced == ForcedTerrain.Off) return true; // fall through to vanilla
 
             try
