@@ -176,7 +176,6 @@ namespace DorfromantikAP
             PatchOrWarn(typeof(QuestTileDumper.Trigger));
             PatchOrWarn(typeof(DeckYieldSampler.Trigger));
             PatchOrWarn(typeof(ConnectivityProbe));
-            PatchOrWarn(typeof(AutoPlayHarness));
             PatchOrWarn(typeof(Ap.ApRuntime));
             PatchOrWarn(typeof(Ap.ApSocketProbe));
             PatchOrWarn(typeof(Ap.ApCheckPatches));
