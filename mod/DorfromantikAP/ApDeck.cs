@@ -169,6 +169,9 @@ namespace DorfromantikAP
         {
             if (!Plugin.ApModeEnabled.Value) return;
 
+            // Take in anything that arrived since the last frame, so it is in this deal.
+            Ap.ApRuntime.Drain();
+
             var connected = Ap.ApClient.IsConnected && Ap.ApInventory.Ready;
 
             if (!connected)

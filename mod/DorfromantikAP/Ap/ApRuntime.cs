@@ -1,4 +1,5 @@
 using System;
+using Dorfromantik;
 using HarmonyLib;
 
 namespace DorfromantikAP.Ap
@@ -8,15 +9,19 @@ namespace DorfromantikAP.Ap
     ///
     /// The plugin's own MonoBehaviour never ticks in Dorfromantik - the host GameObject is
     /// destroyed during startup - so there is no Update to pump the connection from.
-    /// TileStack, however, is an ordinary scene component with a working Update, so a
-    /// Harmony postfix on it provides the main thread whenever a mode scene is loaded
-    /// (including the one the main menu loads in the background).
+    /// Instead the pump rides two game Updates:
+    ///   - UiSelectionManager sits on the EventSystem and runs on the main menu, in runs
+    ///     and across scene loads. TileStack.Update alone was not enough: it stops a couple
+    ///     of frames after the menu comes up, so items, connects and retries stalled there.
+    ///   - TileStack.Update, as a fallback, and for undo detection, which only makes sense
+    ///     while a run is live (the game zeroes its flag counter while a new scene loads).
     /// </summary>
     [HarmonyPatch]
     internal static class ApRuntime
     {
         private static bool _connectAttempted;
         private static float _nextRetry;
+        private static int _lastTickFrame = -1;
 
         internal static void ResetForNewSession()
         {
@@ -24,13 +29,46 @@ namespace DorfromantikAP.Ap
         }
 
         [HarmonyPostfix]
+        [HarmonyPatch(typeof(UiSelectionManager), "Update")]
+        private static void UiSelectionManager_Update()
+        {
+            Tick();
+        }
+
+        [HarmonyPostfix]
         [HarmonyPatch(typeof(TileStack), "Update")]
         private static void TileStack_Update()
         {
+            Tick();
+
+            if (!Plugin.ApModeEnabled.Value) return;
+            ApCheckPatches.PollForUndo();
+        }
+
+        /// <summary>The per-frame pump. Runs at most once a frame, whichever Update calls first.</summary>
+        private static void Tick()
+        {
             if (!Plugin.ApModeEnabled.Value) return;
 
-            EnsureConnected();
+            var frame = UnityEngine.Time.frameCount;
+            if (frame == _lastTickFrame) return;
+            _lastTickFrame = frame;
 
+            EnsureConnected();
+            Drain();
+
+            if (!ApClient.IsConnected) return;
+
+            ApRewards.RetryPending();
+        }
+
+        /// <summary>
+        /// Applies a finished connect and everything queued since the last frame. Also
+        /// called right before a new run is dealt, so nothing that has already arrived
+        /// misses the deal.
+        /// </summary>
+        internal static void Drain()
+        {
             // Slot data MUST be applied before draining the item queue. Archipelago sends
             // the whole received-item history immediately on connect, so those items are
             // usually already queued by the time we get here - and without slot data the
@@ -44,11 +82,6 @@ namespace DorfromantikAP.Ap
             // Pump even while disconnected: the connect thread reports its progress and
             // failures through the same queue.
             ApClient.Pump();
-
-            if (!ApClient.IsConnected) return;
-
-            ApRewards.RetryPending();
-            ApCheckPatches.PollForUndo();
         }
 
         private static void EnsureConnected()

@@ -17,9 +17,9 @@ namespace DorfromantikAP.Ap
     /// nothing here calls into the game directly: received items are queued, and
     /// <see cref="Pump"/> drains that queue from the main thread.
     ///
-    /// The main-thread tick comes from a Harmony patch on TileStack.Update. This plugin's
-    /// own MonoBehaviour never ticks in Dorfromantik (the host GameObject is destroyed
-    /// during startup), but TileStack is a normal scene component that does.
+    /// The main-thread tick comes from Harmony patches on game Updates (see ApRuntime).
+    /// This plugin's own MonoBehaviour never ticks in Dorfromantik (the host GameObject is
+    /// destroyed during startup).
     /// </summary>
     internal static class ApClient
     {
