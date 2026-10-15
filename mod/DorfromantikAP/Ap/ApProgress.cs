@@ -59,6 +59,18 @@ namespace DorfromantikAP.Ap
         private static bool _loaded;
         private static bool _goalReported;
 
+        /// <summary>The progress file the in-memory counters belong to, once connected.</summary>
+        private static string _trackedFile;
+
+        /// <summary>
+        /// Whether achievements count right now. While connected, always. While the
+        /// connection is down, only in a run dealt from the Archipelago inventory: those
+        /// flags are saved and sent on reconnect. Before the first connect there is no seed
+        /// to credit, and a stand-in run is not the player's inventory.
+        /// </summary>
+        private static bool Tracking =>
+            ApClient.IsConnected || (_trackedFile != null && !ApDeck.CurrentRunIsOffline);
+
         // ------------------------------------------------------------------ lifecycle
 
         /// <summary>
@@ -68,16 +80,25 @@ namespace DorfromantikAP.Ap
         /// </summary>
         internal static void OnConnected()
         {
-            // Drop anything held from a previous connection before reading this seed's
-            // file - a different seed must not inherit the old counters.
-            _bankedFlags = 0;
-            BestScore = 0;
-            _bestRunFlags = 0;
-            BankedTerrain.Clear();
-            RunLog.Clear();
-            _loaded = false;
+            var file = FilePath();
 
-            Load();
+            // A reconnect to the same seed keeps the live counters: they already hold
+            // everything saved plus this run's log, including flags closed while offline.
+            if (file == null || file != _trackedFile)
+            {
+                // Drop anything held from a previous connection before reading this seed's
+                // file - a different seed must not inherit the old counters.
+                _bankedFlags = 0;
+                BestScore = 0;
+                _bestRunFlags = 0;
+                BankedTerrain.Clear();
+                RunLog.Clear();
+                _loaded = false;
+
+                Load();
+                _trackedFile = file;
+            }
+
             Sent.Clear();
             _goalReported = false;
             SendSatisfied();
@@ -110,14 +131,15 @@ namespace DorfromantikAP.Ap
 
         internal static void RecordFlag(GroupTypeId? terrain)
         {
-            if (!ApClient.IsConnected) return;
+            if (!Tracking) return;
 
             Load();
             RunLog.Add(terrain);
 
             Plugin.Log.LogInfo(
                 $"[AP] Flag completed ({terrain?.ToString() ?? "no terrain"}). " +
-                $"Total {TotalFlags}, this run {RunLog.Count}, best run {BestRunFlags}.");
+                $"Total {TotalFlags}, this run {RunLog.Count}, best run {BestRunFlags}." +
+                (ApClient.IsConnected ? "" : " Offline: sent on reconnect."));
 
             Save();
             SendSatisfied();
@@ -131,7 +153,7 @@ namespace DorfromantikAP.Ap
         /// </summary>
         internal static void SyncWithGame(int questFulfilledCount)
         {
-            if (!ApClient.IsConnected) return;
+            if (!Tracking) return;
             if (questFulfilledCount >= RunLog.Count) return;
 
             var removed = RunLog.Count - questFulfilledCount;
@@ -148,7 +170,7 @@ namespace DorfromantikAP.Ap
 
         internal static void RecordScore(int score)
         {
-            if (!ApClient.IsConnected) return;
+            if (!Tracking) return;
             if (score <= BestScore) return;
 
             Load();
@@ -279,6 +301,9 @@ namespace DorfromantikAP.Ap
         /// </summary>
         private static void SendSatisfied()
         {
+            // Offline progress is saved; OnConnected re-sends everything on reconnect.
+            if (!ApClient.IsConnected) return;
+
             try
             {
                 var names = new List<string>();
