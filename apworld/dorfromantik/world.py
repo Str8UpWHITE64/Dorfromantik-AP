@@ -37,6 +37,8 @@ class DorfromantikWorld(World):
         self.pool_plan: items.PoolPlan = None
         # Total terrain packs, including the precollected starting kit. Set in create_items.
         self.total_terrain_packs: int = 0
+        # Reward unlocks left out because the pool had no room (normally empty).
+        self.dropped_rewards: list[str] = []
 
     @property
     def skill(self) -> str:
@@ -104,6 +106,10 @@ class DorfromantikWorld(World):
             f"  Skill: {self.skill} - assumes {data.points_per_tile(self.skill):.1f} points/tile "
             f"(measured play averages {data.TYPICAL_POINTS_PER_TILE})\n")
         spoiler_handle.write(f"  Quest tiles: {quest_tiles} (most flags obtainable in one run)\n")
+
+        if self.dropped_rewards:
+            spoiler_handle.write(
+                f"  Reward unlocks dropped for lack of room: {', '.join(self.dropped_rewards)}\n")
 
         if self.options.goal == self.options.goal.option_score:
             goal = self.score_goal

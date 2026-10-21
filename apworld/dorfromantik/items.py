@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import logging
 import math
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -64,10 +65,13 @@ def classification_for(name: str) -> ItemClassification:
     if name == TILE_PACK:
         return ItemClassification.useful
 
-    # Reward unlocks are cosmetic: new tile art and biome palettes. They technically
-    # widen the quest-tile pool, but nothing in logic depends on them and they never
-    # bring a location into reach, so calling them useful would overstate their value to
-    # a filler-hunting player.
+    # Reward unlocks change this player's game: each one adds quest-tile types and biome
+    # palettes to what the game can offer. No check requires a particular one, because a
+    # run's flag count is forced by the Quest Tile schedule whichever quest types fill it,
+    # so they stay out of logic and are not progression. But they are not junk either.
+    if name in data.REWARD_BY_NAME:
+        return ItemClassification.useful
+
     return ItemClassification.filler
 
 
@@ -238,17 +242,13 @@ def create_all_items(world: DorfromantikWorld) -> None:
     surplus = len(itempool) - unfilled
 
     if surplus > 0:
-        # Trim the least load-bearing items first. Reward unlocks are pure flavour and
-        # can all go. Quest tiles may only be trimmed down to the number logic actually
-        # requires, and terrain packs are never touched - both are progression.
-        for reward in data.REWARD_UNLOCKS:
-            while surplus > 0:
-                match = next((item for item in itempool if item.name == reward.name), None)
-                if match is None:
-                    break
-                itempool.remove(match)
-                surplus -= 1
-
+        # Trim the least load-bearing items first. Order:
+        #   1. Quest Tiles above what logic requires. These are a density nicety, so they
+        #      go before anything the player would notice missing.
+        #   2. Reward unlocks, only if that was not enough. Useful, so they are a last
+        #      resort, and the loss is reported rather than silent.
+        # Quest Tiles are never cut below the logic floor and terrain packs are never
+        # touched - both are progression.
         quest_floor = _required_quest_tiles(world)
         while surplus > 0:
             remaining = sum(1 for item in itempool if item.name == QUEST_TILE)
@@ -256,6 +256,19 @@ def create_all_items(world: DorfromantikWorld) -> None:
                 break
             itempool.remove(next(item for item in itempool if item.name == QUEST_TILE))
             surplus -= 1
+
+        if surplus > 0:
+            rewards = [item for item in itempool if item.name in data.REWARD_BY_NAME]
+            world.random.shuffle(rewards)
+            dropped = rewards[:surplus]
+            for item in dropped:
+                itempool.remove(item)
+            surplus -= len(dropped)
+            if dropped:
+                world.dropped_rewards = sorted(item.name for item in dropped)
+                logging.warning(
+                    "Dorfromantik (%s): not enough locations, dropped %d reward unlock(s): %s",
+                    world.player_name, len(dropped), ", ".join(world.dropped_rewards))
 
         if surplus > 0:
             raise ValueError(

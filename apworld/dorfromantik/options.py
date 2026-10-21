@@ -118,7 +118,9 @@ class StartingTerrains(Range):
 class IncludeRewardUnlocks(Toggle):
     """
     Add the game's 22 tile and biome unlocks (windmills, boats, biomes, and so on) to
-    the item pool. Cosmetic skins are never included.
+    the item pool. They are useful items: they widen which special
+    flag tiles the game can offer you, but no check requires one. Cosmetic skins are never
+    included.
     """
 
     display_name = "Include Reward Unlocks"
