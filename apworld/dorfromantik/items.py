@@ -122,8 +122,8 @@ def plan_pool(world: DorfromantikWorld) -> PoolPlan:
     if required_quest_tiles >= total_locations:
         raise ValueError(
             f"Dorfromantik: this seed needs {required_quest_tiles} Quest Tiles but only has "
-            f"{total_locations} locations to put items in. Lower the per-run flag checks or "
-            f"the flag goal, or add more locations."
+            f"{total_locations} locations to put items in. Lower Flag Goal (or Score Goal, if "
+            f"Goal is Score), or raise Skill so the same goal needs fewer tiles."
         )
 
     # 2. Tiles: enough for the score target, and enough to actually service the flags.
@@ -152,7 +152,8 @@ def plan_pool(world: DorfromantikWorld) -> PoolPlan:
     if pack_budget < 1:
         raise ValueError(
             "Dorfromantik: not enough locations to hold a usable item pool. "
-            "Raise Flag Checks or Terrain Flag Checks, or lower the goal."
+            "Lower Flag Goal (or Score Goal, if Goal is Score), or raise Skill so the same "
+            "goal needs fewer tiles."
         )
 
     tiles_per_pack = max(configured_pack_size, math.ceil(tiles / pack_budget))
@@ -273,8 +274,9 @@ def create_all_items(world: DorfromantikWorld) -> None:
         if surplus > 0:
             raise ValueError(
                 f"Dorfromantik: the item pool needs {len(itempool)} items but only {unfilled} "
-                f"locations exist. Reduce Score Checks (each one raises the tiles required), "
-                f"or raise Flag Checks / Terrain Flag Checks to make room."
+                f"locations exist. Lower Flag Goal (or Score Goal, if Goal is Score), or raise "
+                f"Skill, so the goal needs fewer tiles. Raising Tiles Per Pack also packs the "
+                f"tiles into fewer items."
             )
 
     itempool += [world.create_filler() for _ in range(max(0, unfilled - len(itempool)))]

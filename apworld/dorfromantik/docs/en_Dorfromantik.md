@@ -28,11 +28,37 @@ Items:
 - The game's **tile and biome unlocks**, such as the windmill, the boat, and the Sakura
   biome. Cosmetic skins are not shuffled.
 
-Locations:
+Locations are the checks described below. Each one holds an item for someone's world.
 
-- Completing flags, counted across all your runs.
-- Completing flags of a specific terrain.
-- Reaching score milestones within a single run.
+## What is a check?
+
+A check is a named achievement in your world, such as "Complete 3 Flags" or "Reach 2500
+Points". Each check holds one item from the multiworld. When you complete it in the game,
+the mod sends the check to Archipelago, and the item is delivered to whichever player's
+world it belongs to.
+
+Some checks count across all your runs, so progress carries over. Others must happen
+inside a single run, so the run itself has to carry them.
+
+## What are the locations?
+
+There are five groups. How many of each your seed contains is worked out from your goal
+and Skill. It is not a setting you choose.
+
+- **Flag checks** (across runs): "Complete 1 Flag", "Complete 2 Flags", and so on. Flags you
+  close in any run count towards these.
+- **Terrain flag checks** (across runs): one set per terrain, such as "Complete 1 Field
+  Flag" or "Complete 2 Village Flags". Terrains are Forest, Field, Village, Water and
+  Train Track.
+- **Per-run flag checks** (single run): "Complete 2 Flags in one run", "Complete 3 Flags in
+  one run", and so on. The list starts at 2, because "Complete 1 Flag in one run" is earned
+  by the same moment as "Complete 1 Flag", so it would be a duplicate.
+- **Per-run terrain flag checks** (single run): one set per terrain, such as "Complete 1
+  Forest Flag in one run". These do start at 1, since getting a specific terrain's flag in
+  one run is a real constraint.
+- **Score checks** (single run): "Reach 500 Points", "Reach 1000 Points", and so on, in
+  steps of 500. The list stops at what your deck can realistically reach, so no milestone
+  asks for more than your goal pays for.
 
 ## What is the goal?
 
@@ -41,6 +67,9 @@ flags in one run. Both ask your last run to be your best one.
 
 How much you are given to get there depends on the Skill setting — a higher one means a
 shorter deck for the same goal, so every tile has to pull more weight.
+
+The goal also decides how many checks exist. Raising the goal makes the seed longer and
+adds more checks. The goal itself is never changed to fit the checks.
 
 ## Which items can be in another player's world?
 

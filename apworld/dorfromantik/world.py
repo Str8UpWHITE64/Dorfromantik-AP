@@ -113,7 +113,6 @@ class DorfromantikWorld(World):
 
         if self.options.goal == self.options.goal.option_score:
             goal = self.score_goal
-            chosen = self.options.score_goal.value
 
             required = goal / tiles
             ratio = required / data.TYPICAL_POINTS_PER_TILE
@@ -126,11 +125,6 @@ class DorfromantikWorld(World):
             spoiler_handle.write(
                 f"  Score goal {goal}: needs {required:.1f} points/tile "
                 f"across {tiles} tiles - {verdict}\n")
-
-            if goal > chosen:
-                spoiler_handle.write(
-                    f"    (raised from {chosen}: this seed's checks need a {tiles}-tile "
-                    f"deck, and {chosen} would have been reachable long before it arrived)\n")
         else:
             goal = self.options.flag_goal.value
             required = data.quest_tiles_needed_for_run_flags(goal, self.skill)

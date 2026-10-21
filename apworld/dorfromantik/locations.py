@@ -74,7 +74,7 @@ def score_location_name(score: int) -> str:
     SCORE_STEP / (the skill level's points-per-tile) more tiles than the last, and tiles
     arrive as items that need locations to live in. plan_pool absorbs this by enlarging
     packs when a seed asks for more than its locations can hold, so a seed that wants small
-    packs should keep Score Checks low.
+    packs should ask for a lower Score Goal (or Flag Goal) rather than a higher one.
     """
     return f"Reach {score} Points"
 

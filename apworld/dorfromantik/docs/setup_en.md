@@ -15,7 +15,8 @@ never installed. The mod download includes an `unstripped_corlib` folder to fix 
 
 1. Extract BepInEx into the Dorfromantik install folder, next to `Dorfromantik.exe`.
 2. Copy the `unstripped_corlib` folder into that same folder.
-3. Open `doorstop_config.ini` and, under `[UnityMono]`, set:
+3. Open `doorstop_config.ini` and, under `[UnityMono]`, set the line below. The release
+   download already has this set, so only check it if you assembled the install yourself:
 
    ```
    dll_search_path_override = unstripped_corlib
