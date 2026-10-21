@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 
-from Options import Choice, OptionGroup, PerGameCommonOptions, Range, Toggle
+from Options import Choice, OptionGroup, OptionSet, PerGameCommonOptions, Range, Toggle
+
+from . import data
 
 
 class Goal(Choice):
@@ -107,6 +109,10 @@ class StartingTerrains(Range):
     """
     How many terrains you start with. You always start with at least one, or there
     would be nothing to build.
+
+    Terrains named in Starting Terrain Choice are taken first; the rest are picked at
+    random (skipping Excluded Starting Terrains) until this many are reached. If you
+    choose more terrains than this number, you simply start with all the ones you chose.
     """
 
     display_name = "Starting Terrains"
@@ -115,16 +121,60 @@ class StartingTerrains(Range):
     default = 1
 
 
-class IncludeRewardUnlocks(Toggle):
+class StartingTerrainChoice(OptionSet):
     """
-    Add the game's 22 tile and biome unlocks (windmills, boats, biomes, and so on) to
-    the item pool. They are useful items: they widen which special
-    flag tiles the game can offer you, but no check requires one. Cosmetic skins are never
-    included.
+    Terrains you always start with, for example just Forest for a calm first run.
+
+    Use the names Forest, Field, Village, Water and Train Track. These come first, and
+    Starting Terrains then adds random ones up to that count. If you name more terrains
+    than the count, you start with every one you named (the count is raised to fit).
+
+    This only changes which terrains you start with. The number of items in the pool is
+    unchanged, and every terrain you do not start with is still in the pool, so every
+    seed stays beatable. Leave empty for a fully random start.
+    """
+
+    display_name = "Starting Terrain Choice"
+    valid_keys = frozenset(data.TERRAIN_DISPLAY.values())
+
+
+class ExcludedStartingTerrains(OptionSet):
+    """
+    Terrains that are never picked for the random part of your start.
+
+    Use the names Forest, Field, Village, Water and Train Track. A terrain listed here
+    can still be found in the pool, you just will not begin with it. Naming a terrain in
+    both this and Starting Terrain Choice, or excluding all five with nothing chosen,
+    stops generation with a clear error. If excluding leaves fewer terrains than
+    Starting Terrains asks for, you start with the ones that remain.
+    """
+
+    display_name = "Excluded Starting Terrains"
+    valid_keys = frozenset(data.TERRAIN_DISPLAY.values())
+
+
+class IncludeRewardUnlocks(Choice):
+    """
+    Which of the game's 22 reward unlocks go into the item pool. They are useful items:
+    they widen which special flag tiles the game can offer you, but no check requires one.
+    Cosmetic skins are never included.
+
+    all: the 16 tile unlocks (windmill, boat, deer and so on) and the 6 biome unlocks.
+    tiles: only the 16 tile unlocks.
+    biomes: only the 6 biome unlocks, which are mostly visual.
+    none: neither.
+
+    Older YAMLs that set this to true or false still work: true means all, false means none.
     """
 
     display_name = "Include Reward Unlocks"
-    default = 1
+    option_none = 0
+    option_all = 1
+    option_tiles = 2
+    option_biomes = 3
+    alias_true = option_all
+    alias_false = option_none
+    default = option_all
 
 
 @dataclass
@@ -135,6 +185,8 @@ class DorfromantikOptions(PerGameCommonOptions):
     flag_goal: FlagGoal
     tiles_per_pack: TilesPerPack
     starting_terrains: StartingTerrains
+    starting_terrain_choice: StartingTerrainChoice
+    excluded_starting_terrains: ExcludedStartingTerrains
     include_reward_unlocks: IncludeRewardUnlocks
 
 
@@ -145,7 +197,7 @@ option_groups = [
     ),
     OptionGroup(
         "Item Pool",
-        [TilesPerPack, StartingTerrains, IncludeRewardUnlocks],
+        [TilesPerPack, StartingTerrains, StartingTerrainChoice, ExcludedStartingTerrains, IncludeRewardUnlocks],
     ),
 ]
 

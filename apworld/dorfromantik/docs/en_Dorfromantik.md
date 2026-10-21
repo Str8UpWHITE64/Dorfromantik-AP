@@ -13,7 +13,9 @@ Your tile stack is your Archipelago inventory. A run lasts exactly as many place
 you have been given tiles, and when the stack runs out the run ends and you start another.
 Progress is kept between runs, so a bad run costs you nothing but time.
 
-You also start with only one type of terrain. Until you receive more, the game will only
+You also start with only a few types of terrain (one by default). You can pick which ones with
+Starting Terrain Choice, keep some out with Excluded Starting Terrains, and set how many with
+Starting Terrains. Until you receive more, the game will only
 generate tiles containing terrain you own, and — because Dorfromantik picks quest tiles to
 match the landscape — flags for terrain you do not own will not appear at all.
 
@@ -26,7 +28,9 @@ Items:
 - **Quest Tiles**, each adding one guaranteed flag tile to every run.
 - **Tile Packs**, generic tiles with no terrain preference.
 - The game's **tile and biome unlocks**, such as the windmill, the boat, and the Sakura
-  biome. Cosmetic skins are not shuffled.
+  biome. The Include Reward Unlocks option picks which of them are shuffled: all of them,
+  only the 16 tile unlocks, only the 6 biome unlocks (mostly visual), or none. Cosmetic
+  skins are not shuffled.
 
 Locations are the checks described below. Each one holds an item for someone's world.
 

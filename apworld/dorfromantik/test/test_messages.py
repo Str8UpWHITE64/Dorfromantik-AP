@@ -40,7 +40,9 @@ def _pool_world_for_create_items(unfilled: int) -> SimpleNamespace:
         player=1,
         options=SimpleNamespace(
             starting_terrains=_option(1),
-            include_reward_unlocks=False,
+            starting_terrain_choice=_option(set()),
+            excluded_starting_terrains=_option(set()),
+            include_reward_unlocks=_option(dorfromantik_options.IncludeRewardUnlocks.option_none),
         ),
         pool_plan=items.PoolPlan(tiles=30, quest_tiles=4, tiles_per_pack=3),
         multiworld=SimpleNamespace(

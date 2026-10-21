@@ -5,8 +5,10 @@ import math
 from typing import TYPE_CHECKING, NamedTuple
 
 from BaseClasses import Item, ItemClassification
+from Options import OptionError
 
 from . import data, locations
+from .options import IncludeRewardUnlocks
 
 if TYPE_CHECKING:
     from .world import DorfromantikWorld
@@ -38,6 +40,16 @@ def _build_item_name_to_id() -> dict[str, int]:
 
 
 ITEM_NAME_TO_ID: dict[str, int] = _build_item_name_to_id()
+
+
+def selected_rewards(world: "DorfromantikWorld") -> list[data.RewardUnlock]:
+    """The reward unlocks the Include Reward Unlocks option puts in the pool."""
+    wanted = {
+        IncludeRewardUnlocks.option_all: ("Tile", "Biome"),
+        IncludeRewardUnlocks.option_tiles: ("Tile",),
+        IncludeRewardUnlocks.option_biomes: ("Biome",),
+    }.get(world.options.include_reward_unlocks.value, ())
+    return [reward for reward in data.REWARD_UNLOCKS if reward.unlock_type in wanted]
 
 TERRAIN_ITEM_NAMES: dict[str, str] = {
     terrain: data.terrain_item_name(terrain) for terrain in data.TERRAINS
@@ -189,13 +201,44 @@ def _required_quest_tiles(world: DorfromantikWorld) -> int:
     return max(needed)
 
 
+def choose_starting_terrains(world: DorfromantikWorld) -> list[str]:
+    """
+    Chosen terrains first (in the game's terrain order), then random fill up to the
+    Starting Terrains count, never picking an excluded terrain.
+
+    Conflicts: choosing more than the count raises the count to fit; a terrain both
+    chosen and excluded, or everything excluded with nothing chosen, is an error.
+    Choosing a start never changes the pool, and every other terrain stays in it, so
+    logic is unaffected.
+    """
+    by_display = {display: terrain for terrain, display in data.TERRAIN_DISPLAY.items()}
+    chosen = {by_display[name] for name in world.options.starting_terrain_choice.value}
+    excluded = {by_display[name] for name in world.options.excluded_starting_terrains.value}
+
+    both = chosen & excluded
+    if both:
+        raise OptionError(
+            f"Dorfromantik: {', '.join(sorted(data.TERRAIN_DISPLAY[t] for t in both))} is in both "
+            "Starting Terrain Choice and Excluded Starting Terrains. Remove it from one.")
+    if not chosen and len(excluded) >= len(data.TERRAINS):
+        raise OptionError(
+            "Dorfromantik: every terrain is excluded from the start and none is chosen, "
+            "so there would be nothing to build with. Remove one from Excluded Starting Terrains.")
+
+    result = [t for t in data.TERRAINS if t in chosen]
+    wanted = min(max(world.options.starting_terrains.value, len(result)), len(data.TERRAINS))
+    candidates = [t for t in data.TERRAINS if t not in chosen and t not in excluded]
+    fill = min(wanted - len(result), len(candidates))
+    if fill > 0:
+        result += world.random.sample(candidates, fill)
+    return result
+
+
 def create_all_items(world: DorfromantikWorld) -> None:
     plan = world.pool_plan
     tiles_per_pack = plan.tiles_per_pack
 
-    starting_terrains = world.random.sample(
-        data.TERRAINS, min(world.options.starting_terrains.value, len(data.TERRAINS))
-    )
+    starting_terrains = choose_starting_terrains(world)
     world.starting_terrains = starting_terrains
 
     # --- terrain packs -----------------------------------------------------------
@@ -235,8 +278,7 @@ def create_all_items(world: DorfromantikWorld) -> None:
     itempool += [world.create_item(QUEST_TILE) for _ in range(max(0, plan.quest_tiles - 1))]
 
     # --- flavour -----------------------------------------------------------------
-    if world.options.include_reward_unlocks:
-        itempool += [world.create_item(reward.name) for reward in data.REWARD_UNLOCKS]
+    itempool += [world.create_item(reward.name) for reward in selected_rewards(world)]
 
     # --- balance against the location count --------------------------------------
     unfilled = len(world.multiworld.get_unfilled_locations(world.player))
