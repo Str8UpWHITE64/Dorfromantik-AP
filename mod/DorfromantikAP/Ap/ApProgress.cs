@@ -59,6 +59,10 @@ namespace DorfromantikAP.Ap
         private static bool _loaded;
         private static bool _goalReported;
 
+        /// <summary>True once this slot's goal is reached and sent. Re-derived from the saved
+        /// best score / best-run flags on every connect, so it survives reconnects and relaunches.</summary>
+        internal static bool GoalComplete => _goalReported;
+
         /// <summary>The progress file the in-memory counters belong to, once connected.</summary>
         private static string _trackedFile;
 

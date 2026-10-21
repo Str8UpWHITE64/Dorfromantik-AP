@@ -115,6 +115,9 @@ namespace DorfromantikAP.Ap
             if (ApClient.IsConnected && ApClient.VersionWarning != null)
                 parts.Add(ApClient.VersionWarning);
 
+            if (ApProgress.GoalComplete)
+                parts.Add("Goal complete");
+
             // TileStack.Update stops while the main menu is up, so a stack that has not
             // ticked in the last few frames is the menu backdrop, not a run.
             if (_stack != null && Time.frameCount - _stackFrame <= 5)
@@ -123,7 +126,7 @@ namespace DorfromantikAP.Ap
                 catch { /* stack torn down mid-frame */ }
             }
 
-            if (ApClient.IsConnected)
+            if (ApClient.IsConnected && !ApProgress.GoalComplete)
                 parts.Add("Next: " + ApProgress.DescribeNextChecks());
 
             return string.Join("  |  ", parts.ToArray());
