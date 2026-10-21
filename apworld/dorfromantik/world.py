@@ -1,10 +1,25 @@
-﻿from collections.abc import Mapping
+﻿import json
+import pkgutil
+from collections.abc import Mapping
 from typing import Any, TextIO
 
 from worlds.AutoWorld import World
 
 from . import data, items, locations, regions, rules, web_world
 from . import options as dorfromantik_options
+
+
+def apworld_version() -> str:
+    """
+    This apworld's version as "major.minor.patch", from archipelago.json - the one place
+    it is written. The loader fills World.world_version from the same file, but only when
+    it loads the manifest, so read the file itself and the answer never depends on that.
+    """
+    try:
+        raw = pkgutil.get_data(__name__.rpartition(".")[0] or __name__, "archipelago.json")
+        return str(json.loads(raw.decode("utf-8-sig")).get("world_version", "")) or ""
+    except Exception:
+        return ""
 
 
 class DorfromantikWorld(World):
@@ -162,6 +177,13 @@ class DorfromantikWorld(World):
         slot_data["terrain_flag_checks"] = locations.selected_terrain_flag_counts(self)
         slot_data["run_flag_checks"] = locations.selected_run_flag_counts(self)
         slot_data["terrain_run_flag_checks"] = locations.selected_terrain_run_flag_counts(self)
+
+        # Lets the mod warn when it and the apworld that made this seed are different
+        # versions. Seeds made before this key existed simply lack it. Left out entirely
+        # when unknown, so "no key" always means "unknown".
+        version = apworld_version()
+        if version:
+            slot_data["apworld_version"] = version
 
         return slot_data
 

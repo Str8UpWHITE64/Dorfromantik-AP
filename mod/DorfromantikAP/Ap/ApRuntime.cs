@@ -97,7 +97,13 @@ namespace DorfromantikAP.Ap
             if (_connectAttempted && now < _nextRetry) return;
 
             _connectAttempted = true;
-            _nextRetry = now + Plugin.ApReconnectSeconds.Value;
+
+            // Back off while it keeps failing: the configured gap, then double it each miss,
+            // up to a minute. A server restart usually clears within a couple of tries; a
+            // wrong slot name never will, and need not be hammered every 10 seconds.
+            var gap = Math.Max(2f, Plugin.ApReconnectSeconds.Value);
+            for (var i = 1; i < ApClient.ConsecutiveFailures && gap < 60f; i++) gap *= 2f;
+            _nextRetry = now + Math.Min(gap, Math.Max(60f, Plugin.ApReconnectSeconds.Value));
 
             var host = Plugin.ApHost.Value;
             var port = Plugin.ApPort.Value;
@@ -123,6 +129,8 @@ namespace DorfromantikAP.Ap
                 // never earned here.
                 SaveIsolation.SetSeed(ApClient.SeedName);
 
+                CheckVersion(ApClient.SlotData);
+
                 ApInventory.ApplySlotData(ApClient.SlotData);
                 ApSlotConfig.Apply(ApClient.SlotData);
 
@@ -134,6 +142,35 @@ namespace DorfromantikAP.Ap
             {
                 Plugin.Log.LogError($"[AP] Applying slot data threw: {e}");
             }
+        }
+
+        /// <summary>
+        /// Warns when the seed's apworld and this mod are different versions. Never blocks
+        /// play. Seeds made before the apworld sent its version lack the key; that means
+        /// "unknown" and produces no warning.
+        /// </summary>
+        private static void CheckVersion(System.Collections.Generic.Dictionary<string, object> slotData)
+        {
+            ApClient.VersionWarning = null;
+
+            if (slotData == null || !slotData.TryGetValue("apworld_version", out var raw) || raw == null)
+                return;
+
+            var theirs = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture)?.Trim();
+            if (string.IsNullOrEmpty(theirs)) return;
+
+            var mine = Plugin.PluginVersion;
+            if (SameVersion(theirs, mine)) return;
+
+            ApClient.VersionWarning = $"Mod v{mine} and apworld v{theirs} differ";
+            Plugin.Log.LogWarning($"[AP] Version mismatch: mod v{mine}, apworld v{theirs}.");
+            ApOverlay.Push("error", ApClient.VersionWarning);
+        }
+
+        private static bool SameVersion(string a, string b)
+        {
+            if (Version.TryParse(a, out var va) && Version.TryParse(b, out var vb)) return va == vb;
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
         internal static void HandleItem(string itemName)

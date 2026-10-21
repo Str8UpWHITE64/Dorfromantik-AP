@@ -106,9 +106,16 @@ namespace DorfromantikAP.Ap
         {
             var parts = new List<string>();
 
+            var failure = ApClient.FailureShort;
             if (ApClient.IsConnected) parts.Add("AP connected");
+            else if (failure != null)
+                parts.Add((ApClient.HadConnection && ApClient.FailureUnreachable ? "AP reconnecting... " : "AP: ") + failure);
+            else if (ApClient.HadConnection) parts.Add("AP reconnecting...");
             else if (ApClient.IsConnecting) parts.Add("AP connecting...");
             else parts.Add("AP offline");
+
+            if (ApClient.IsConnected && ApClient.VersionWarning != null)
+                parts.Add(ApClient.VersionWarning);
 
             // TileStack.Update stops while the main menu is up, so a stack that has not
             // ticked in the last few frames is the menu backdrop, not a run.
@@ -151,8 +158,12 @@ namespace DorfromantikAP.Ap
                     // Status strip: bottom-left, small and translucent.
                     if (!string.IsNullOrEmpty(StatusText))
                     {
-                        var size = _status.CalcSize(new GUIContent(StatusText));
-                        var rect = new Rect(8f, h - size.y - 8f, Mathf.Min(size.x, w - 16f), size.y);
+                        // Long messages (connection fixes) wrap instead of running off screen.
+                        var content = new GUIContent(StatusText);
+                        var size = _status.CalcSize(content);
+                        var width = Mathf.Min(size.x, Mathf.Min(560f, w - 16f));
+                        var height = Mathf.Max(size.y, _status.CalcHeight(content, width));
+                        var rect = new Rect(8f, h - height - 8f, width, height);
                         Fill(rect, new Color(0f, 0f, 0f, 0.55f));
                         GUI.Label(rect, new GUIContent(StatusText), _status);
                     }
@@ -173,7 +184,9 @@ namespace DorfromantikAP.Ap
                         var alpha = Mathf.Clamp01(remaining / 0.6f) * 0.8f;
                         var tint = entry.Kind == "sent"
                             ? new Color(0.15f, 0.35f, 0.55f, alpha)
-                            : new Color(0.2f, 0.45f, 0.2f, alpha);
+                            : entry.Kind == "error"
+                                ? new Color(0.6f, 0.2f, 0.15f, Mathf.Clamp01(remaining / 0.6f) * 0.9f)
+                                : new Color(0.2f, 0.45f, 0.2f, alpha);
                         Fill(rect, tint);
                         GUI.Label(rect, content, _toast);
                     }
@@ -195,9 +208,9 @@ namespace DorfromantikAP.Ap
                 _status = new GUIStyle(GUI.skin.label)
                 {
                     fontSize = 13,
-                    wordWrap = false,
+                    wordWrap = true,
                     alignment = TextAnchor.MiddleLeft,
-                                    };
+                };
                 _status.normal.textColor = Color.white;
                 Pad(_status, 6, 2);
 

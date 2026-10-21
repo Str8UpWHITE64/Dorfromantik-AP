@@ -44,6 +44,36 @@ namespace DorfromantikAP.Ap
         internal static volatile bool IsConnected;
         internal static volatile bool IsConnecting;
 
+        /// <summary>
+        /// Why the last connection attempt failed, in words a player can act on. Null while
+        /// connected or before any failure. Short enough for the one-line status strip.
+        /// </summary>
+        internal static volatile string FailureShort;
+
+        /// <summary>The same failure with the full instructions, for the pop-up.</summary>
+        private static volatile string _failureLong;
+
+        /// <summary>True when the failure means the server could not be reached at all.</summary>
+        internal static volatile bool FailureUnreachable;
+
+        /// <summary>How many attempts in a row have failed. Drives the retry back-off.</summary>
+        internal static volatile int ConsecutiveFailures;
+
+        /// <summary>True once a login has succeeded this session (so a drop is a reconnect).</summary>
+        internal static volatile bool HadConnection;
+
+        private static int _failureSerial;
+        private static int _failureSerialShown;
+        private static string _lastFailureToast;
+
+        /// <summary>Set when the connection dropped after being up; shown once as a pop-up.</summary>
+        private static volatile bool _droppedNotice;
+
+        /// <summary>Set when the seed's apworld and this mod are different versions. Main thread.</summary>
+        internal static string VersionWarning;
+
+        internal const string ConfigHint = @"BepInEx\config\DorfromantikAP.cfg";
+
         /// <summary>Set by the connect thread, consumed once by the main thread in Pump.</summary>
         internal static volatile bool JustConnected;
 
@@ -137,6 +167,42 @@ namespace DorfromantikAP.Ap
             thread.Start();
         }
 
+        private static void Fail(string text, bool unreachable)
+        {
+            FailureShort = text;
+            _failureLong = text;
+            FailureUnreachable = unreachable;
+            ConsecutiveFailures++;
+            _failureSerial++;
+        }
+
+        private static void FailUnreachable(string host, int port, string detail)
+        {
+            Fail($"Can't reach {host}:{port}", true);
+        }
+
+        private static void FailLogin(LoginFailure failure, string slot)
+        {
+            var codes = failure?.ErrorCodes ?? new ConnectionRefusedError[0];
+            var has = new HashSet<ConnectionRefusedError>(codes);
+
+            if (has.Contains(ConnectionRefusedError.InvalidSlot))
+                Fail($"No slot named '{slot}' in this room", false);
+            else if (has.Contains(ConnectionRefusedError.InvalidGame))
+                Fail($"Slot '{slot}' is not a Dorfromantik slot", false);
+            else if (has.Contains(ConnectionRefusedError.InvalidPassword))
+                Fail("Wrong room password", false);
+            else if (has.Contains(ConnectionRefusedError.IncompatibleVersion))
+                Fail("Server's Archipelago version is not compatible", false);
+            else
+            {
+                var reasons = failure != null && failure.Errors != null && failure.Errors.Length > 0
+                    ? string.Join("; ", failure.Errors)
+                    : "unknown reason";
+                Fail($"Server refused the login ({reasons})", false);
+            }
+        }
+
         private static bool ConnectBlocking(string host, int port, string slot, string password, bool useTls)
         {
             if (IsConnected) return true;
@@ -185,6 +251,7 @@ namespace DorfromantikAP.Ap
                     PendingLog.Enqueue(
                         $"No RoomInfo within {timeout.TotalSeconds:0}s (socket state: " +
                         $"{(_session.Socket.Connected ? "connected" : "disconnected")}).");
+                    FailUnreachable(host, port, "no answer in time");
                     Cleanup();
                     return false;
                 }
@@ -194,6 +261,7 @@ namespace DorfromantikAP.Ap
                     var fault = (Exception)connectTask.Exception;
                     while (fault.InnerException != null) fault = fault.InnerException;
                     PendingLog.Enqueue($"Connect failed: {fault.GetType().Name}: {fault.Message}");
+                    FailUnreachable(host, port, null);
                     Cleanup();
                     return false;
                 }
@@ -213,6 +281,7 @@ namespace DorfromantikAP.Ap
                 if (!loginTask.Wait(timeout))
                 {
                     PendingLog.Enqueue($"Login did not finish within {timeout.TotalSeconds:0}s.");
+                    FailUnreachable(host, port, "login timed out");
                     Cleanup();
                     return false;
                 }
@@ -225,6 +294,7 @@ namespace DorfromantikAP.Ap
                     var failure = result as LoginFailure;
                     var reasons = failure != null ? string.Join("; ", failure.Errors) : "unknown";
                     PendingLog.Enqueue($"Login failed: {reasons}");
+                    FailLogin(failure, slot);
                     Cleanup();
                     return false;
                 }
@@ -233,6 +303,11 @@ namespace DorfromantikAP.Ap
                     ? new Dictionary<string, object>(success.SlotData)
                     : new Dictionary<string, object>();
 
+                FailureShort = null;
+                _failureLong = null;
+                FailureUnreachable = false;
+                ConsecutiveFailures = 0;
+                HadConnection = true;
                 IsConnected = true;
                 JustConnected = true;
 
@@ -251,6 +326,7 @@ namespace DorfromantikAP.Ap
             catch (Exception e)
             {
                 PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message}");
+                FailUnreachable(host, port, null);
                 Cleanup();
                 return false;
             }
@@ -354,7 +430,9 @@ namespace DorfromantikAP.Ap
 
         private static void HandleSocketClosed(string reason)
         {
+            var wasUp = IsConnected;
             IsConnected = false;
+            if (wasUp) _droppedNotice = true;
             PendingLog.Enqueue($"Disconnected: {reason}");
         }
 
@@ -369,6 +447,28 @@ namespace DorfromantikAP.Ap
             {
                 Plugin.Log.LogInfo($"[AP] {line}");
             }
+
+            // A failure becomes a pop-up once per distinct failure, not once per retry.
+            var serial = _failureSerial;
+            if (serial != _failureSerialShown)
+            {
+                _failureSerialShown = serial;
+                var text = _failureLong;
+                if (text != null && text != _lastFailureToast)
+                {
+                    _lastFailureToast = text;
+                    ApOverlay.Push("error", text);
+                }
+            }
+
+            if (_droppedNotice)
+            {
+                _droppedNotice = false;
+                _lastFailureToast = null;
+                ApOverlay.Push("error", "Lost the connection to the Archipelago server. Reconnecting...");
+            }
+
+            if (IsConnected) _lastFailureToast = null;
 
             while (PendingToasts.TryDequeue(out var toast))
             {
