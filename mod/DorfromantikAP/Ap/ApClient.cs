@@ -467,7 +467,7 @@ namespace DorfromantikAP.Ap
                     // server's /send console command produces no message at all.
                     if (!send.IsReceiverTheActivePlayer && send.IsSenderTheActivePlayer)
                     {
-                        PendingToasts.Enqueue(new Toast("sent", $"Sent: {location} ({itemName} to {receiver})"));
+                        PendingToasts.Enqueue(new Toast("sent", $"Sent: {itemName} to {receiver} ({location})"));
                     }
                 }
             }

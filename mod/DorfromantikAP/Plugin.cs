@@ -127,9 +127,9 @@ namespace DorfromantikAP
                 "nothing to get wrong. Set it explicitly only to force one.");
 
             ApAutoConnect = _cfg.Bind(
-                "Archipelago", "AutoConnect", true,
-                "Connect at startup with the settings above. Turn off to connect only when " +
-                "you press Connect in the connection window.");
+                "Archipelago", "AutoConnect", false,
+                "Connect at startup with the settings above. Off (the default): the connection " +
+                "window opens on the main menu and the game connects when you press Connect.");
 
             ShowOverlay = _cfg.Bind(
                 "Archipelago", "ShowOverlay", true,

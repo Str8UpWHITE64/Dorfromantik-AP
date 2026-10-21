@@ -52,12 +52,11 @@ See the [setup guide](apworld/dorfromantik/docs/setup_en.md) for the full walkth
 **To connect**, start the game: a connection window opens over the main menu. Fill in the
 host, port, slot name (and password, if the room has one) and press **Connect**. Once the
 connection works, what you entered is saved to `BepInEx\config\DorfromantikAP.cfg`, so next
-time the game connects by itself and the window stays away unless something fails. You can
-also edit `Host`, `Port`, `Slot`, `Password` in that file (`UseTls` stays on `auto`, which
-picks ws or wss for you; `AutoConnect = false` waits for the window's Connect). The
-randomizer is on at every launch; **Play Vanilla** in the window switches it off for that
-session only, and the **Archipelago** button at the top right of the menu opens and closes
-the window.
+time the window is already filled in: press **Connect**. The game never connects by itself
+unless you set `AutoConnect = true` in that file. You can also edit `Host`, `Port`, `Slot`,
+`Password` there (`UseTls` stays on `auto`, which picks ws or wss for you). The randomizer
+is on at every launch; **Play Vanilla** in the window switches it off for that session only,
+and the **Archipelago** button at the top middle of the menu opens and closes the window.
 
 One thing is worth repeating here, because it looks like a broken install rather than a
 missing step: **Dorfromantik ships a stripped `mscorlib.dll`, and BepInEx crashes the game

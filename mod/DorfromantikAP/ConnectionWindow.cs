@@ -133,6 +133,10 @@ namespace DorfromantikAP
             }
         }
 
+        /// <summary>What the Connect button says right now, from the client's real state.</summary>
+        internal static string ConnectLabel =>
+            ApMode.On && ApClient.IsConnected ? "Connected" : ApClient.IsConnecting ? "Connecting..." : "Connect";
+
         private static bool HasTarget()
         {
             return !string.IsNullOrEmpty(Plugin.ApHost.Value) && !string.IsNullOrEmpty(Plugin.ApSlot.Value);
@@ -187,6 +191,15 @@ namespace DorfromantikAP
             }
         }
 
+        /// <summary>The fields take typing: not while connected (they are greyed out then).</summary>
+        internal static bool FieldsEditable => !(ApMode.On && ApClient.IsConnected);
+
+        /// <summary>A click on a field: focuses it, unless the fields are greyed out.</summary>
+        internal static void ClickField(string name)
+        {
+            if (FieldsEditable) FocusedField = name ?? "";
+        }
+
         /// <summary>Gives keyboard focus to a field (host, port, slot, password), or takes it away with "".</summary>
         internal static void FocusField(string name)
         {
@@ -204,7 +217,9 @@ namespace DorfromantikAP
         /// <summary>The same as pressing a button: connect, vanilla, corner (the corner button), open or hide.</summary>
         internal static bool Click(string button)
         {
-            switch ((button ?? "").ToLowerInvariant())
+            var b = (button ?? "").ToLowerInvariant();
+            if (b.StartsWith("field:")) { ClickField(b.Substring(6)); return true; }
+            switch (b)
             {
                 case "connect": Connect(); return true;
                 case "vanilla": Vanilla(); return true;
@@ -436,6 +451,24 @@ namespace DorfromantikAP
             if (!ApMode.On && InputError == null) { tone = "plain"; return "Vanilla is on. Press Connect to switch back"; }
             if (InputError != null) { tone = "bad"; return InputError; }
             var text = ApClient.StatusWords(out var t);
+
+            // The window's own, fuller wording (the bottom-left strip keeps the short words).
+            if (ApClient.IsConnected)
+            {
+                text = $"Connected to {Plugin.ApHost.Value}:{Plugin.ApPort.Value} as {Plugin.ApSlot.Value}";
+            }
+            else if (ApClient.HadConnection && (ApClient.FailureShort == null || ApClient.FailureUnreachable))
+            {
+                text = "Connection lost. Reconnecting...";
+                t = ApClient.Tone.Busy;
+            }
+            else if (ApClient.FailureShort == null && !ApClient.HadConnection && HasTarget()
+                     && (Plugin.ApAutoConnect.Value || ConnectRequested))
+            {
+                // Connecting is about to start or under way: say so until the first attempt fails.
+                text = "Connecting...";
+                t = ApClient.Tone.Busy;
+            }
             tone = t == ApClient.Tone.Good ? "good" : t == ApClient.Tone.Bad ? "bad" : t == ApClient.Tone.Busy ? "busy" : "plain";
             return text;
         }
@@ -539,7 +572,16 @@ namespace DorfromantikAP
             var text = Get(name);
             var ch = e.character;
 
-            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter || ch == '\n' || ch == '\r')
+            // One key press reaches IMGUI as two events: the key itself (keyCode set) and then its
+            // character. Special keys act on the key event only; the character events for them
+            // (tab, backspace, return) are ignored, or Tab would move two fields at a time.
+            if (ch != '\0' && ch < ' ' && e.keyCode == KeyCode.None)
+            {
+                e.Use();
+                return;
+            }
+
+            if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
             {
                 e.Use();
                 Connect();
@@ -551,14 +593,15 @@ namespace DorfromantikAP
                 Dismiss();
                 return;
             }
-            if (e.keyCode == KeyCode.Tab || ch == '\t')
+            if (e.keyCode == KeyCode.Tab)
             {
                 e.Use();
                 var i = Array.IndexOf(FieldOrder, name);
-                FocusedField = FieldOrder[(i + 1) % FieldOrder.Length];
+                var step = e.shift ? FieldOrder.Length - 1 : 1;
+                FocusedField = FieldOrder[(i + step) % FieldOrder.Length];
                 return;
             }
-            if (e.keyCode == KeyCode.Backspace || ch == '\b')
+            if (e.keyCode == KeyCode.Backspace)
             {
                 e.Use();
                 if (text.Length > 0) SetField(name, text.Substring(0, text.Length - 1));
@@ -573,7 +616,7 @@ namespace DorfromantikAP
                 return;
             }
 
-            if (ch >= ' ' && ch != (char)127)
+            if (ch >= ' ' && ch != (char)127 && e.keyCode == KeyCode.None)
             {
                 e.Use();
                 if (name == "port" && (ch < '0' || ch > '9')) return;
@@ -756,16 +799,23 @@ namespace DorfromantikAP
             private static readonly Color ButtonDown = new Color(0.2f, 0.21f, 0.23f);
 
             private string _downKey;
+            private Vector2 _mp;
 
             /// <summary>
             /// A flat button with the usual semantics: press inside and release inside is a click;
             /// releasing outside cancels it.
             /// </summary>
-            private bool Button(Rect r, string text, GUIStyle style)
+            private bool Button(Rect r, string text, GUIStyle style, bool enabled = true)
             {
                 var e = Event.current;
-                var key = text + "@" + (int)r.x + "," + (int)r.y;
-                var inside = e.type != EventType.Layout && r.Contains(e.mousePosition);
+                if (!enabled)
+                {
+                    Flat(r, ButtonDown);
+                    GUI.Label(r, new GUIContent(text), style);
+                    return false;
+                }
+                var key = "b@" + (int)r.x + "," + (int)r.y;
+                var inside = e.type != EventType.Layout && r.Contains(_mp);
                 var held = inside && _downKey == key;
                 Flat(r, held ? ButtonDown : inside ? ButtonHover : ButtonColor);
                 GUI.Label(r, new GUIContent(text), style);
@@ -791,6 +841,10 @@ namespace DorfromantikAP
                 ApplyScale(s);
                 Drawing = true;
 
+                // Every hit test below uses the mouse position as it was when this event arrived,
+                // not re-read after the fills have changed the GUI matrix.
+                _mp = e.mousePosition;
+
                 if (!MenuUp)
                 {
                     MouseInside = false;
@@ -799,15 +853,15 @@ namespace DorfromantikAP
 
                 if (Calibrating) { DrawSwatches(s); return; }
 
-                // The corner button that opens and closes the window: bottom right, 84 px above the
-                // bottom edge, clear of the Classic Mode label, the stats column and the bug icon.
-                var corner = new Rect(Screen.width - 240f * s, Screen.height - 84f * s, 150f * s, 26f * s);
+                // The button that opens and closes the window: top middle of the screen, clear of
+                // the menu panel and logo on the left and the Classic Mode label on the right.
+                var corner = new Rect((Screen.width - 150f * s) / 2f, 10f * s, 150f * s, 26f * s);
                 var label = ApMode.On ? "Archipelago" : "Archipelago (off)";
                 if (Button(corner, label, _cornerText)) Corner();
 
                 if (!Visible)
                 {
-                    if (e.type != EventType.Layout) MouseInside = corner.Contains(e.mousePosition);
+                    if (e.type != EventType.Layout) MouseInside = corner.Contains(_mp);
                     return;
                 }
 
@@ -816,7 +870,7 @@ namespace DorfromantikAP
                 var centre = Screen.width * (MenuPanelFraction + StatsColumnFraction) / 2f;
                 var win = new Rect(Mathf.Clamp(centre - width / 2f, 8f, Screen.width - width - 8f), 110f * s, width, 290f * s);
                 var down = e.type == EventType.MouseDown;
-                if (e.type != EventType.Layout) MouseInside = win.Contains(e.mousePosition) || corner.Contains(e.mousePosition);
+                if (e.type != EventType.Layout) MouseInside = win.Contains(_mp) || corner.Contains(_mp);
 
                 Flat(win, new Color(0.08f, 0.09f, 0.12f, 0.96f));
 
@@ -831,6 +885,8 @@ namespace DorfromantikAP
                 var rowH = 28f * s;
                 var labelW = 110f * s;
                 var clickedField = false;
+                var editable = !(ApMode.On && ApClient.IsConnected);
+                if (!editable) FocusedField = "";
                 var names = new[] { "host", "port", "slot", "password" };
                 var labels = new[] { "Host", "Port", "Slot name", "Password" };
                 for (var i = 0; i < names.Length; i++)
@@ -838,16 +894,17 @@ namespace DorfromantikAP
                     var name = names[i];
                     GUI.Label(new Rect(ax, y, labelW, rowH), new GUIContent(labels[i]), _label);
                     var rect = new Rect(ax + labelW + 4f, y, aw - labelW - 4f, rowH);
-                    Flat(rect, new Color(0.18f, 0.2f, 0.26f));
+                    Flat(rect, editable ? new Color(0.18f, 0.2f, 0.26f) : new Color(0.12f, 0.13f, 0.17f));
 
                     var shown = Get(name);
                     if (name == "password") shown = new string('*', shown.Length);
                     if (FocusedField == name && (int)(Time.unscaledTime * 2f) % 2 == 0) shown += "|";
-                    GUI.Label(rect, new GUIContent(shown), _field);
+                    GUI.Label(rect, new GUIContent(shown), editable ? _field : _fieldDim);
 
-                    if (down && rect.Contains(e.mousePosition))
+                    var row = new Rect(ax, y, aw, rowH);
+                    if (down && row.Contains(_mp))
                     {
-                        FocusedField = name;
+                        ClickField(name);
                         clickedField = true;
                         e.Use();
                     }
@@ -857,7 +914,9 @@ namespace DorfromantikAP
 
                 var bh = rowH + 4f * s;
                 var bw = (aw - 8f * s) / 2f;
-                if (Button(new Rect(ax, y, bw, bh), "Connect", _button)) Connect();
+                var connectLabel = ConnectLabel;
+                var canConnect = connectLabel == "Connect";
+                if (Button(new Rect(ax, y, bw, bh), connectLabel, canConnect ? _button : _buttonDim, canConnect)) Connect();
                 if (Button(new Rect(ax + bw + 8f * s, y, bw, bh), "Play Vanilla", _button)) Vanilla();
                 y += bh + 8f * s;
 
@@ -914,9 +973,13 @@ namespace DorfromantikAP
                 _status.fontSize = Mathf.RoundToInt(15 * s);
                 _field.padding.left = Mathf.RoundToInt(6 * s);
                 _field.padding.right = Mathf.RoundToInt(6 * s);
+                _fieldDim.fontSize = Mathf.RoundToInt(16 * s);
+                _fieldDim.padding.left = Mathf.RoundToInt(6 * s);
+                _fieldDim.padding.right = Mathf.RoundToInt(6 * s);
+                _buttonDim.fontSize = Mathf.RoundToInt(17 * s);
             }
 
-            private GUIStyle _cornerText;
+            private GUIStyle _cornerText, _fieldDim, _buttonDim;
 
             private void Setup()
             {
@@ -936,6 +999,10 @@ namespace DorfromantikAP
                 _button = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
                 _button.normal.textColor = new Color(0.92f, 0.93f, 0.95f);
                 _cornerText = new GUIStyle(_button);
+                _fieldDim = new GUIStyle(_field);
+                _fieldDim.normal.textColor = new Color(0.55f, 0.57f, 0.62f);
+                _buttonDim = new GUIStyle(_button);
+                _buttonDim.normal.textColor = new Color(0.55f, 0.57f, 0.62f);
 
                 _status = new GUIStyle(GUI.skin.label) { wordWrap = true };
 

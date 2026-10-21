@@ -163,16 +163,16 @@ namespace DorfromantikAP.Ap
                         GUI.Label(rect, new GUIContent(StatusText), _status);
                     }
 
-                    // Pop-ups: top, right of the main menu panel and left of the score/quest icons,
+                    // Pop-ups: top centre, stacking down from just below the Archipelago button (which sits at the very top centre),
                     // newest at the bottom of the stack. The bottom-right holds the tile stack.
                     var maxW = Mathf.Min(380f, w * 0.4f);
-                    var y = 12f;
+                    var y = 44f;
                     for (var i = 0; i < Active.Count; i++)
                     {
                         var entry = Active[i];
                         var content = new GUIContent(entry.Text);
                         var ht = _toast.CalcHeight(content, maxW);
-                        var rect = new Rect(w * 0.6f - maxW / 2f, y, maxW, ht);
+                        var rect = new Rect(w * 0.5f - maxW / 2f, y, maxW, ht);
                         y += ht + 4f;
 
                         var remaining = entry.Expires - Time.unscaledTime;

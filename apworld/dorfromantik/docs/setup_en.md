@@ -35,8 +35,9 @@ generate `BepInEx/config/DorfromantikAP.cfg`.
 Start the game. A connection window opens over the main menu: fill in the host, port,
 your slot name (exactly as in your YAML) and the room password if it has one, then press
 **Connect**. It says "Connected" for a few seconds and closes. Once a connection works, what
-you entered is saved to `BepInEx\config\DorfromantikAP.cfg` (a typo is never saved), so from
-then on the game connects by itself at startup. You can also edit that file by hand:
+you entered is saved to `BepInEx\config\DorfromantikAP.cfg` (a typo is never saved), so the
+window is already filled in next time: just press **Connect**. The game does not connect by
+itself unless you add `AutoConnect = true` to that file. You can also edit it by hand:
 
 ```ini
 [Archipelago]
@@ -49,7 +50,7 @@ UseTls = auto            # auto picks ws or wss for you; ws or wss forces one
 
 The randomizer is on at every launch. **Play Vanilla** in the window turns it off for that
 session only, to play the game normally; restart (or press **Connect** again) to get it
-back. The **Archipelago** button at the top right of the main menu opens and closes the
+back. The **Archipelago** button at the top middle of the main menu opens and closes the
 window. If a connection fails, the window says why in a few words: "Could not connect",
 "No slot named X", "Wrong password", "Wrong game" or "Incompatible version".
 
