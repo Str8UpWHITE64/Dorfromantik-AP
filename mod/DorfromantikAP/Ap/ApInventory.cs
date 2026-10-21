@@ -25,11 +25,14 @@ namespace DorfromantikAP.Ap
         private static string _questTileItem = "Quest Tile";
         private static string _tilePackItem = "Tile Pack";
         private static string _spareTileItem = "Spare Tile";
+        private static string _emptyPackItem = "Empty Tile Pack";
 
         internal static int QuestTiles { get; private set; }
         internal static int GenericTilePacks { get; private set; }
         /// <summary>Spare Tiles received (the one-tile filler). Absent from old seeds.</summary>
         internal static int SpareTiles { get; private set; }
+        /// <summary>"Empty Tile Pack" filler received: adds no tiles. Absent from old seeds.</summary>
+        internal static int EmptyPacks { get; private set; }
         internal static int SpareTileSize { get; private set; } = 1;
         internal static int TilesPerPack { get; private set; } = 5;
 
@@ -46,6 +49,7 @@ namespace DorfromantikAP.Ap
             QuestTiles = 0;
             GenericTilePacks = 0;
             SpareTiles = 0;
+            EmptyPacks = 0;
             Ready = false;
         }
 
@@ -60,6 +64,7 @@ namespace DorfromantikAP.Ap
                 _questTileItem = ReadString(slotData, "quest_tile_item", "Quest Tile");
                 _tilePackItem = ReadString(slotData, "tile_pack_item", "Tile Pack");
                 _spareTileItem = ReadString(slotData, "spare_tile_item", "Spare Tile");
+                _emptyPackItem = ReadString(slotData, "empty_pack_item", "Empty Tile Pack");
                 SpareTileSize = Math.Max(1, ReadInt(slotData, "spare_tile_size", 1));
                 TilesPerPack = Math.Max(1, ReadInt(slotData, "tiles_per_pack", 5));
 
@@ -100,6 +105,12 @@ namespace DorfromantikAP.Ap
             if (itemName == _spareTileItem)
             {
                 SpareTiles++;
+                return;
+            }
+
+            if (itemName == _emptyPackItem)
+            {
+                EmptyPacks++;
                 return;
             }
 
@@ -153,7 +164,7 @@ namespace DorfromantikAP.Ap
                 sb.Append($"{kv.Key} x{kv.Value}");
             }
             if (sb.Length == 0) sb.Append("no terrain");
-            return $"{sb} | generic x{GenericTilePacks} | spare x{SpareTiles} | quest x{QuestTiles} | " +
+            return $"{sb} | generic x{GenericTilePacks} | spare x{SpareTiles} | empty x{EmptyPacks} | quest x{QuestTiles} | " +
                    $"{TotalTiles()} tiles @ {TilesPerPack}/pack";
         }
 

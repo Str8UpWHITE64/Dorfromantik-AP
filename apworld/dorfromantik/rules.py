@@ -10,18 +10,24 @@ if TYPE_CHECKING:
     from .world import DorfromantikWorld
 
 
-def tiles_in_logic(state: CollectionState, world: DorfromantikWorld) -> int:
-    """
-    Tiles logic is willing to assume the player has.
-
-    Only terrain packs are counted. Spare Tiles also lengthen runs, but leaving
-    them out keeps every estimate on the pessimistic side.
-    """
+def terrain_tiles_in_logic(state: CollectionState, world: DorfromantikWorld) -> int:
+    """Tiles from terrain packs alone."""
     per_pack = world.pool_plan.tiles_per_pack
     total = 0
     for name in items.TERRAIN_ITEM_NAMES.values():
         total += state.count(name, world.player) * per_pack
     return total
+
+
+def tiles_in_logic(state: CollectionState, world: DorfromantikWorld) -> int:
+    """
+    Tiles logic is willing to assume the player has.
+
+    Terrain packs and Quest Tiles are counted: a Quest Tile is a stack slot the player
+    places like any other, and the pool's tile budget includes them. Spare Tiles also
+    lengthen runs, but leaving them out keeps every estimate on the pessimistic side.
+    """
+    return terrain_tiles_in_logic(state, world) + state.count(items.QUEST_TILE, world.player)
 
 
 def quest_tiles(state: CollectionState, world: DorfromantikWorld) -> int:
@@ -34,7 +40,7 @@ def has_any_terrain(state: CollectionState, world: DorfromantikWorld) -> bool:
 
 def can_play(state: CollectionState, world: DorfromantikWorld) -> bool:
     """A run needs terrain to build with and enough tiles to form anything."""
-    return has_any_terrain(state, world) and tiles_in_logic(state, world) >= data.MIN_VIABLE_DECK
+    return has_any_terrain(state, world) and terrain_tiles_in_logic(state, world) >= data.MIN_VIABLE_DECK
 
 
 quest_tiles_needed_for_flags = data.quest_tiles_needed_for_flags

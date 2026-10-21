@@ -45,6 +45,17 @@ class TestSpareTileItem(bases.DorfromantikTestBase):
     def test_no_tile_packs_in_the_pool(self) -> None:
         self.assertEqual(0, pool(self).count(items.TILE_PACK))
         self.assertGreater(pool(self).count(items.SPARE_TILE), 0)
+        self.assertEqual(ItemClassification.filler, items.classification_for(items.EMPTY_TILE_PACK))
+
+    def test_empty_pack_has_a_new_id(self) -> None:
+        self.assertEqual(203, items.ITEM_NAME_TO_ID[items.EMPTY_TILE_PACK])
+        self.assertEqual(items.EMPTY_TILE_PACK, self.world.fill_slot_data()["empty_pack_item"])
+
+    def test_about_half_the_filler_is_empty_packs(self) -> None:
+        spare = pool(self).count(items.SPARE_TILE)
+        empty = pool(self).count(items.EMPTY_TILE_PACK)
+        self.assertGreater(empty, 0)
+        self.assertLessEqual(abs(spare - empty), 1)
 
     def test_slot_data_names_it(self) -> None:
         slot = self.world.fill_slot_data()
@@ -55,14 +66,36 @@ class TestSpareTileItem(bases.DorfromantikTestBase):
 class TestTenThousandMedium(bases.DorfromantikTestBase):
     options = {"goal": "score", "score_goal": 10000, "skill": "medium", "tiles_per_pack": 3}
 
-    def test_total_tiles_near_534(self) -> None:
+    def test_total_tiles_with_quest_tiles_in_the_budget(self) -> None:
+        # About 360 budget tiles (terrain + Quest Tiles) plus the Spare Tiles that fill the
+        # remaining locations, half of which now give no tiles; it was 534 before Quest Tiles counted toward the budget.
         total = total_tiles(self)
-        self.assertGreaterEqual(total, 500)
-        self.assertLessEqual(total, 570)
+        self.assertGreaterEqual(total, 400)
+        self.assertLessEqual(total, 450)
 
     def test_filler_is_one_tile_each(self) -> None:
         spare = pool(self).count(items.SPARE_TILE)
-        self.assertLess(spare, 150)
+        self.assertLess(spare, 100)
+
+
+class TestScoreBudgetIncludesQuestTiles(bases.DorfromantikTestBase):
+    options: dict[str, object] = {}
+
+    def test_terrain_plus_quest_tiles_match_the_goal(self) -> None:
+        for score in (5000, 10000):
+            for skill in data.SKILL_LEVELS:
+                with self.subTest(score=score, skill=skill):
+                    self.options = {"goal": "score", "score_goal": score, "skill": skill,
+                                    "tiles_per_pack": 3}
+                    self.world_setup()
+                    size = self.world.pool_plan.tiles_per_pack
+                    everything = pool(self) + [
+                        i.name for i in self.multiworld.precollected_items[self.player]]
+                    terrain = sum(1 for n in everything if n in items.ITEM_NAME_TO_TERRAIN)
+                    budget = terrain * size + everything.count(items.QUEST_TILE)
+                    expected = score / data.points_per_tile(skill)
+                    self.assertGreaterEqual(budget, expected)
+                    self.assertLessEqual(budget, expected * 1.1 + size)
 
 
 class TestEveryGoalAndSkill(bases.DorfromantikTestBase):

@@ -116,7 +116,7 @@ class DorfromantikWorld(World):
         spoiler_handle.write(f"\n\nDorfromantik ({self.player_name}):\n")
         spoiler_handle.write(
             f"  Tiles: {self.total_terrain_packs} packs x {self.pool_plan.tiles_per_pack} "
-            f"= {tiles} total\n")
+            f"= {tiles} total, plus the Quest Tiles below (they count toward the same budget)\n")
         spoiler_handle.write(
             f"  Skill: {self.skill} - assumes {data.points_per_tile(self.skill):.1f} points/tile "
             f"(measured play averages {data.TYPICAL_POINTS_PER_TILE})\n")
@@ -166,6 +166,7 @@ class DorfromantikWorld(World):
         slot_data["tile_pack_item"] = items.TILE_PACK
         slot_data["spare_tile_item"] = items.SPARE_TILE
         slot_data["spare_tile_size"] = items.SPARE_TILE_SIZE
+        slot_data["empty_pack_item"] = items.EMPTY_TILE_PACK
         slot_data["starting_terrains"] = self.starting_terrains
         slot_data["trap_items"] = dict(items.TRAP_KEYS)
         slot_data["tile_drain_size"] = self.options.tile_drain_size.value

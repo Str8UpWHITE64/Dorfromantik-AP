@@ -19,6 +19,7 @@ TERRAIN_ID_BASE = 100
 QUEST_TILE_ID = 200
 TILE_PACK_ID = 201
 SPARE_TILE_ID = 202
+EMPTY_TILE_PACK_ID = 203
 REWARD_ID_BASE = 300
 TRAP_ID_BASE = 400
 
@@ -27,6 +28,9 @@ TILE_PACK = "Tile Pack"
 SPARE_TILE = "Spare Tile"
 # The filler grants exactly one tile, whatever Tiles Per Pack says.
 SPARE_TILE_SIZE = 1
+# The other half of the leftover filler: an item that is just a location marker and adds
+# no tiles at all, so the filler cannot pay for the goal a second time.
+EMPTY_TILE_PACK = "Empty Tile Pack"
 
 TILE_DRAIN = "Tile Drain"
 TERRAIN_LOCK = "Terrain Lock"
@@ -48,6 +52,7 @@ def _build_item_name_to_id() -> dict[str, int]:
     ids[QUEST_TILE] = QUEST_TILE_ID
     ids[TILE_PACK] = TILE_PACK_ID
     ids[SPARE_TILE] = SPARE_TILE_ID
+    ids[EMPTY_TILE_PACK] = EMPTY_TILE_PACK_ID
 
     for index, reward in enumerate(data.REWARD_UNLOCKS):
         ids[reward.name] = REWARD_ID_BASE + index
@@ -97,7 +102,7 @@ def classification_for(name: str) -> ItemClassification:
         return ItemClassification.useful
 
     # The one-tile leftover filler.
-    if name == SPARE_TILE:
+    if name in (SPARE_TILE, EMPTY_TILE_PACK):
         return ItemClassification.filler
 
     # Reward unlocks change this player's game: each one adds quest-tile types and biome
@@ -133,19 +138,23 @@ def trap_weights(world: DorfromantikWorld) -> dict[str, int]:
 
 def pick_filler_names(world: DorfromantikWorld, count: int) -> list[str]:
     """
-    The names of the filler items. Normally all Spare Tiles; the Trap Percentage option turns
-    that share of them into traps. This only swaps filler for filler, so the number of items
-    is exactly `count` whatever the option says.
+    The names of the filler items: half one-tile Spare Tiles and half Empty Tile Packs (which adds no
+    tiles), shuffled with the world's random so a seed is reproducible. The Trap Percentage
+    option turns that share of the whole filler, of either kind, into traps. This only swaps
+    filler for filler, so the number of items is exactly `count` whatever the option says.
     """
     percentage = world.options.trap_percentage.value
     weights = trap_weights(world)
+    empty_count = count // 2
+    plain = [EMPTY_TILE_PACK] * empty_count + [SPARE_TILE] * (count - empty_count)
+    world.random.shuffle(plain)
     if percentage <= 0 or count <= 0 or not any(weights.values()):
-        return [world.get_filler_item_name() for _ in range(count)]
+        return plain
 
     trap_count = min(count, int(count * percentage / 100 + 0.5))
     names = list(weights)
     traps = world.random.choices(names, weights=[weights[n] for n in names], k=trap_count)
-    result = traps + [world.get_filler_item_name() for _ in range(count - trap_count)]
+    result = traps + plain[trap_count:]
     world.random.shuffle(result)
     return result
 
@@ -161,9 +170,9 @@ class PoolPlan(NamedTuple):
     """The pool sized from the seed's goal, rather than from the options in isolation."""
 
     tiles: int
-    """Total tiles the run should be able to reach."""
+    """Total tiles the run should be able to reach: terrain packs plus Quest Tiles."""
     quest_tiles: int
-    """Total flag tiles, including the precollected one."""
+    """Total flag tiles, including the precollected one. They count toward `tiles`."""
     tiles_per_pack: int
     """May exceed the option, so the required tiles fit the location budget."""
 
@@ -301,7 +310,21 @@ def create_all_items(world: DorfromantikWorld) -> None:
     # spread evenly until the plan's tile budget is covered.
     per_terrain = {terrain: 1 for terrain in data.TERRAINS}
 
-    total_needed = data.packs_needed_for_tiles(plan.tiles, tiles_per_pack)
+    # Quest Tiles are stack slots the player places too, so they count toward the budget
+    # and the terrain packs only supply the rest.
+    terrain_tiles = max(data.MIN_VIABLE_DECK, plan.tiles - plan.quest_tiles)
+    total_needed = data.packs_needed_for_tiles(terrain_tiles, tiles_per_pack)
+
+    # The starting kit is part of these totals, so a starting terrain must hold at least as
+    # many packs as the kit gives it; otherwise taking them back out below would undercut
+    # the budget.
+    starting_packs = data.packs_needed_for_tiles(data.MIN_VIABLE_DECK, tiles_per_pack)
+    kit_share: dict[str, int] = {}
+    for offset in range(starting_packs):
+        terrain = starting_terrains[offset % len(starting_terrains)]
+        kit_share[terrain] = kit_share.get(terrain, 0) + 1
+    for terrain, share in kit_share.items():
+        per_terrain[terrain] = max(per_terrain[terrain], share)
 
     index = 0
     while sum(per_terrain.values()) < total_needed:
@@ -310,11 +333,10 @@ def create_all_items(world: DorfromantikWorld) -> None:
 
     # A run needs a playable deck from the very first sphere, and logic only counts
     # terrain packs - so the starting kit has to be terrain packs, not generic tiles.
-    starting_packs = data.packs_needed_for_tiles(data.MIN_VIABLE_DECK, tiles_per_pack)
     for offset in range(starting_packs):
         terrain = starting_terrains[offset % len(starting_terrains)]
         world.push_precollected(world.create_item(TERRAIN_ITEM_NAMES[terrain]))
-        per_terrain[terrain] = max(0, per_terrain[terrain] - 1)
+        per_terrain[terrain] -= 1
 
     itempool: list[Item] = []
     for terrain, count in per_terrain.items():
@@ -351,6 +373,11 @@ def create_all_items(world: DorfromantikWorld) -> None:
         while surplus > 0:
             remaining = sum(1 for item in itempool if item.name == QUEST_TILE)
             if remaining <= quest_floor:
+                break
+            # Quest Tiles are part of the tile budget logic relies on, so one is only
+            # cut while the packs plus the Quest Tiles left still cover it.
+            terrain_total = world.total_terrain_packs * tiles_per_pack
+            if terrain_total + remaining - 1 < plan.tiles:
                 break
             itempool.remove(next(item for item in itempool if item.name == QUEST_TILE))
             surplus -= 1

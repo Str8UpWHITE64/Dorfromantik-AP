@@ -100,7 +100,8 @@ class TestGoalUsesMostOfThePool(bases.DorfromantikTestBase):
 
     def test_goal_needs_most_of_the_tile_budget(self) -> None:
         needed = data.tiles_needed_for_score(self.world.score_goal, self.world.skill)
-        pool = self.world.total_terrain_packs * self.world.pool_plan.tiles_per_pack
+        pool = (self.world.total_terrain_packs * self.world.pool_plan.tiles_per_pack
+                + self.world.pool_plan.quest_tiles)
 
         self.assertGreaterEqual(
             needed / pool, 0.8,

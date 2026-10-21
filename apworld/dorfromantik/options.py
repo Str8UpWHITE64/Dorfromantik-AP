@@ -181,7 +181,7 @@ class TrapPercentage(Range):
     """
     How much of the filler becomes traps, as a percentage. 0 turns traps off.
 
-    Traps only ever replace filler Spare Tiles. They never add items, never take a place
+    Traps only ever replace filler (Spare Tiles or Empty Tile Packs). They never add items, never take a place
     from anything else, and are never needed for a check, so the pool size, the check
     count and the logic are the same with traps on or off. Only the mix of filler changes.
 
