@@ -82,6 +82,7 @@ namespace DorfromantikAP.Ap
             {
                 ApClient.JustConnected = false;
                 ApClient.ConnectedAt = UnityEngine.Time.unscaledTime;
+                ApClient.ItemIndex = 0;
                 ApplySlotData();
             }
 
@@ -138,6 +139,7 @@ namespace DorfromantikAP.Ap
                 CheckVersion(ApClient.SlotData);
 
                 ApInventory.ApplySlotData(ApClient.SlotData);
+                ApTraps.OnConnected(ApClient.SlotData);
                 ApSlotConfig.Apply(ApClient.SlotData);
 
                 // Must come after the slot config: re-sending everything already earned
@@ -186,6 +188,11 @@ namespace DorfromantikAP.Ap
                 Plugin.Log.LogWarning($"[AP] Item '{itemName}' arrived before slot data; ignored.");
                 return;
             }
+
+            // Traps are tracked by their place in the received history so a replay never
+            // applies one twice. Everything else is rebuilt from scratch on each connection.
+            var live = UnityEngine.Time.unscaledTime - ApClient.ConnectedAt > 3f;
+            if (ApTraps.TryReceive(itemName, ApClient.ItemIndex, live)) return;
 
             ApInventory.Grant(itemName);
         }

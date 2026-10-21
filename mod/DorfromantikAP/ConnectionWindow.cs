@@ -438,7 +438,7 @@ namespace DorfromantikAP
             }
         }
 
-        private static bool IsMenuUp()
+        internal static bool IsMenuUp()
         {
             var menu = Singleton<MainMenuUi>.Instance;
             if (menu == null || ActiveScreenProp == null) return false;

@@ -59,6 +59,10 @@ namespace DorfromantikAP.Ap
         /// <summary>Whether the draw component is alive and has drawn at least once.</summary>
         internal static bool Drawing { get; private set; }
 
+        /// <summary>The run stack if it ticked in the last few frames (a run is live), else null.</summary>
+        internal static TileStack LiveStack =>
+            _stack != null && Time.frameCount - _stackFrame <= 5 ? _stack : null;
+
         internal static void NoteStack(TileStack stack)
         {
             _stack = stack;
@@ -177,7 +181,9 @@ namespace DorfromantikAP.Ap
 
                         var remaining = entry.Expires - Time.unscaledTime;
                         var alpha = Mathf.Clamp01(remaining / 0.6f) * 0.8f;
-                        var tint = entry.Kind == "sent"
+                        var tint = entry.Kind == "trap"
+                            ? new Color(0.7f, 0.4f, 0.1f, alpha)
+                            : entry.Kind == "sent"
                             ? new Color(0.15f, 0.35f, 0.55f, alpha)
                             : entry.Kind == "error"
                                 ? new Color(0.6f, 0.2f, 0.15f, Mathf.Clamp01(remaining / 0.6f) * 0.9f)

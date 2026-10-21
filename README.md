@@ -36,6 +36,10 @@ with the goal, and whichever number was larger would silently win, leaving seeds
 long before their items arrived. `Tiles Per Pack` controls only how your tiles are parcelled
 out, not how many you get.
 
+**Traps** (`Trap Percentage`, off by default) follow the same rule: they change the mix of
+filler, not the pool. That share of the filler Tile Packs becomes Tile Drain, Terrain Lock or
+Flag Fog traps. The pool size and the check count stay the same and logic never counts them.
+
 ## Repository layout
 
 | Path | What it is |

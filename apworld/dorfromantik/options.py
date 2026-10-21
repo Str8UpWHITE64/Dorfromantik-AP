@@ -177,6 +177,64 @@ class IncludeRewardUnlocks(Choice):
     default = option_all
 
 
+class TrapPercentage(Range):
+    """
+    How much of the filler becomes traps, as a percentage. 0 turns traps off.
+
+    Traps only ever replace filler Tile Packs. They never add items, never take a place
+    from anything else, and are never needed for a check, so the pool size, the check
+    count and the logic are the same with traps on or off. Only the mix of filler changes.
+
+    Tile Drain removes a few tiles from your stack. Terrain Lock leaves one of your
+    terrains out of the next run. Flag Fog gives the next run fewer flag tiles. None of
+    them can end a run on the spot, and none of them takes anything permanent from you.
+    """
+
+    display_name = "Trap Percentage"
+    range_start = 0
+    range_end = 100
+    default = 0
+
+
+class TileDrainWeight(Range):
+    """How likely a trap is to be Tile Drain, compared with the other two trap weights."""
+
+    display_name = "Tile Drain Weight"
+    range_start = 0
+    range_end = 100
+    default = 50
+
+
+class TerrainLockWeight(Range):
+    """How likely a trap is to be Terrain Lock, compared with the other two trap weights."""
+
+    display_name = "Terrain Lock Weight"
+    range_start = 0
+    range_end = 100
+    default = 25
+
+
+class FlagFogWeight(Range):
+    """How likely a trap is to be Flag Fog, compared with the other two trap weights."""
+
+    display_name = "Flag Fog Weight"
+    range_start = 0
+    range_end = 100
+    default = 25
+
+
+class TileDrainSize(Range):
+    """
+    How many tiles one Tile Drain removes. The mod never drains a stack below 10 tiles, so
+    a drain can shorten a run but never end one.
+    """
+
+    display_name = "Tile Drain Size"
+    range_start = 1
+    range_end = 10
+    default = 3
+
+
 @dataclass
 class DorfromantikOptions(PerGameCommonOptions):
     goal: Goal
@@ -188,6 +246,11 @@ class DorfromantikOptions(PerGameCommonOptions):
     starting_terrain_choice: StartingTerrainChoice
     excluded_starting_terrains: ExcludedStartingTerrains
     include_reward_unlocks: IncludeRewardUnlocks
+    trap_percentage: TrapPercentage
+    tile_drain_weight: TileDrainWeight
+    terrain_lock_weight: TerrainLockWeight
+    flag_fog_weight: FlagFogWeight
+    tile_drain_size: TileDrainSize
 
 
 option_groups = [
@@ -198,6 +261,10 @@ option_groups = [
     OptionGroup(
         "Item Pool",
         [TilesPerPack, StartingTerrains, StartingTerrainChoice, ExcludedStartingTerrains, IncludeRewardUnlocks],
+    ),
+    OptionGroup(
+        "Traps",
+        [TrapPercentage, TileDrainWeight, TerrainLockWeight, FlagFogWeight, TileDrainSize],
     ),
 ]
 

@@ -19,9 +19,20 @@ TERRAIN_ID_BASE = 100
 QUEST_TILE_ID = 200
 TILE_PACK_ID = 201
 REWARD_ID_BASE = 300
+TRAP_ID_BASE = 400
 
 QUEST_TILE = "Quest Tile"
 TILE_PACK = "Tile Pack"
+
+TILE_DRAIN = "Tile Drain"
+TERRAIN_LOCK = "Terrain Lock"
+FLAG_FOG = "Flag Fog"
+# Name -> the key the mod uses for it (sent in slot_data as trap_items).
+TRAP_KEYS: dict[str, str] = {
+    TILE_DRAIN: "tile_drain",
+    TERRAIN_LOCK: "terrain_lock",
+    FLAG_FOG: "flag_fog",
+}
 
 
 def _build_item_name_to_id() -> dict[str, int]:
@@ -35,6 +46,9 @@ def _build_item_name_to_id() -> dict[str, int]:
 
     for index, reward in enumerate(data.REWARD_UNLOCKS):
         ids[reward.name] = REWARD_ID_BASE + index
+
+    for index, trap in enumerate(TRAP_KEYS):
+        ids[trap] = TRAP_ID_BASE + index
 
     return ids
 
@@ -84,6 +98,10 @@ def classification_for(name: str) -> ItemClassification:
     if name in data.REWARD_BY_NAME:
         return ItemClassification.useful
 
+    # Traps only ever replace filler and no rule mentions them.
+    if name in TRAP_KEYS:
+        return ItemClassification.trap
+
     return ItemClassification.filler
 
 
@@ -93,6 +111,34 @@ def create_item(world: DorfromantikWorld, name: str) -> DorfromantikItem:
 
 def get_random_filler_item_name(world: DorfromantikWorld) -> str:
     return TILE_PACK
+
+
+def trap_weights(world: DorfromantikWorld) -> dict[str, int]:
+    options = world.options
+    return {
+        TILE_DRAIN: options.tile_drain_weight.value,
+        TERRAIN_LOCK: options.terrain_lock_weight.value,
+        FLAG_FOG: options.flag_fog_weight.value,
+    }
+
+
+def pick_filler_names(world: DorfromantikWorld, count: int) -> list[str]:
+    """
+    The names of the filler items. Normally all Tile Packs; the Trap Percentage option turns
+    that share of them into traps. This only swaps filler for filler, so the number of items
+    is exactly `count` whatever the option says.
+    """
+    percentage = world.options.trap_percentage.value
+    weights = trap_weights(world)
+    if percentage <= 0 or count <= 0 or not any(weights.values()):
+        return [world.get_filler_item_name() for _ in range(count)]
+
+    trap_count = min(count, int(count * percentage / 100 + 0.5))
+    names = list(weights)
+    traps = world.random.choices(names, weights=[weights[n] for n in names], k=trap_count)
+    result = traps + [world.get_filler_item_name() for _ in range(count - trap_count)]
+    world.random.shuffle(result)
+    return result
 
 
 def _top_score_target(world: DorfromantikWorld) -> int:
@@ -321,7 +367,8 @@ def create_all_items(world: DorfromantikWorld) -> None:
                 f"tiles into fewer items."
             )
 
-    itempool += [world.create_filler() for _ in range(max(0, unfilled - len(itempool)))]
+    filler_count = max(0, unfilled - len(itempool))
+    itempool += [world.create_item(name) for name in pick_filler_names(world, filler_count)]
 
     world.multiworld.itempool += itempool
 

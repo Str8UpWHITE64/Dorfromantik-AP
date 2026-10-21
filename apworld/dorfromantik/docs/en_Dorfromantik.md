@@ -27,6 +27,7 @@ Items:
   tiles and a heavier presence of that terrain in the mix.
 - **Quest Tiles**, each adding one guaranteed flag tile to every run.
 - **Tile Packs**, generic tiles with no terrain preference.
+- **Traps**, if you turn them on (see below).
 - The game's **tile and biome unlocks**, such as the windmill, the boat, and the Sakura
   biome. The Include Reward Unlocks option picks which of them are shuffled: all of them,
   only the 16 tile unlocks, only the 6 biome unlocks (mostly visual), or none. Cosmetic
@@ -43,6 +44,23 @@ world it belongs to.
 
 Some checks count across all your runs, so progress carries over. Others must happen
 inside a single run, so the run itself has to carry them.
+
+## What are traps?
+
+Off by default. The Trap Percentage option turns that share of your filler Tile Packs into
+traps. They take the place of filler only, so the number of items and checks does not change
+and no check ever needs one. A pop-up tells you when one arrives.
+
+- **Tile Drain** removes a few tiles from your stack (3 by default, set by Tile Drain Size).
+  Mid-run it hits straight away; otherwise it hits the next run you start. It never takes
+  the stack below 10 tiles, so it can shorten a run but not end it.
+- **Terrain Lock** leaves one of your terrains out of the next run, tiles and flags both.
+  It waits until you own at least two terrains.
+- **Flag Fog** turns about a quarter of the next run's flag tiles into ordinary tiles
+  (at least one, and it always leaves one flag). The stack keeps its size.
+
+At most one Terrain Lock and one Flag Fog apply per run; extra ones wait for later runs.
+Reconnecting never applies a trap twice. The weight options set how often each kind comes up.
 
 ## What are the locations?
 

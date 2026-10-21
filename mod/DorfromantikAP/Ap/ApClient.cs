@@ -41,6 +41,12 @@ namespace DorfromantikAP.Ap
         /// <summary>Unscaled time of the last completed login; items arriving just after are history.</summary>
         internal static float ConnectedAt = float.MaxValue;
 
+        /// <summary>
+        /// Position in the server's received-item history of the item being handled: 0 for the
+        /// first item of a connection, counting up. The history replays from 0 every time.
+        /// </summary>
+        internal static int ItemIndex;
+
         internal static volatile bool IsConnected;
         internal static volatile bool IsConnecting;
 
@@ -567,7 +573,8 @@ namespace DorfromantikAP.Ap
                 received = true;
 
                 // The history replayed on connect is not news; anything after it is.
-                if (UnityEngine.Time.unscaledTime - ConnectedAt > 3f)
+                // Traps announce themselves instead (ApTraps).
+                if (UnityEngine.Time.unscaledTime - ConnectedAt > 3f && !ApTraps.IsTrap(name))
                 {
                     try
                     {
@@ -593,6 +600,8 @@ namespace DorfromantikAP.Ap
                 {
                     Plugin.Log.LogError($"[AP] Item handler threw for '{name}': {e}");
                 }
+
+                ItemIndex++;
             }
 
             if (received)

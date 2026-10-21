@@ -165,6 +165,8 @@ class DorfromantikWorld(World):
         slot_data["quest_tile_item"] = items.QUEST_TILE
         slot_data["tile_pack_item"] = items.TILE_PACK
         slot_data["starting_terrains"] = self.starting_terrains
+        slot_data["trap_items"] = dict(items.TRAP_KEYS)
+        slot_data["tile_drain_size"] = self.options.tile_drain_size.value
 
         # The mod builds location names itself ("Complete 3 Field Flags"), so it needs the
         # same terrain display names this world uses. Sending them keeps one source of

@@ -166,6 +166,18 @@ namespace DorfromantikAP.Ap
             return result;
         }
 
+        /// <summary>A string-to-string slot_data map (empty when absent). For ApTraps.</summary>
+        internal static Dictionary<string, string> ReadMap(Dictionary<string, object> slotData, string key)
+        {
+            return ReadStringMap(slotData, key);
+        }
+
+        /// <summary>An integer slot_data value. For ApTraps.</summary>
+        internal static int ReadNumber(Dictionary<string, object> slotData, string key, int fallback)
+        {
+            return ReadInt(slotData, key, fallback);
+        }
+
         private static Dictionary<string, string> ReadStringMap(
             Dictionary<string, object> slotData, string key)
         {

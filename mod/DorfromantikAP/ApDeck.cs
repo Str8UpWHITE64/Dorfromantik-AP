@@ -161,6 +161,34 @@ namespace DorfromantikAP
             }
         }
 
+        /// <summary>
+        /// Drops the last <paramref name="count"/> draws of the schedule, for a live Tile Drain.
+        /// Flag draws among them are moved to earlier undrawn ordinary slots first, so a drain
+        /// shortens the run without costing it flags.
+        /// </summary>
+        internal static void TrimSchedule(int count)
+        {
+            if (count <= 0 || _questSchedule.Length == 0) return;
+
+            var newLength = Math.Max(_drawIndex, _questSchedule.Length - count);
+            var rng = new System.Random(Environment.TickCount);
+
+            for (var i = newLength; i < _questSchedule.Length; i++)
+            {
+                if (!_questSchedule[i]) continue;
+
+                var free = new List<int>();
+                for (var j = _drawIndex; j < newLength; j++)
+                    if (!_questSchedule[j]) free.Add(j);
+                if (free.Count == 0) break;
+                _questSchedule[free[rng.Next(free.Count)]] = true;
+            }
+
+            var trimmed = new bool[newLength];
+            Array.Copy(_questSchedule, trimmed, newLength);
+            _questSchedule = trimmed;
+        }
+
         // ---------------------------------------------------------------- patches
 
         [HarmonyPrefix]
@@ -211,6 +239,14 @@ namespace DorfromantikAP
             // and Resume simply hands that session over - so ResumeGuard needs to know this
             // run came from the real inventory and is worth resuming into.
             CurrentRunIsOffline = false;
+
+            // The main menu runs a live session behind itself. That backdrop is not a run the
+            // player starts, so it must not spend queued traps; the menu closes itself before
+            // a real New Game / loaded run is dealt (see ResumeGuard).
+            if (ConnectionWindow.IsMenuUp())
+                Plugin.Log.LogInfo($"[Trap] Menu backdrop deal: {Ap.ApTraps.Pending} queued trap(s) kept.");
+            else
+                Ap.ApTraps.ApplyToSpec(spec);
 
             Current = spec;
             BuildQuestSchedule(spec);
