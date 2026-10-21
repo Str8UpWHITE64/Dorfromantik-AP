@@ -202,6 +202,7 @@ namespace DorfromantikAP
             PatchOrWarn(typeof(Ap.ApRuntime));
             PatchOrWarn(typeof(Ap.ApSocketProbe));
             PatchOrWarn(typeof(Ap.ApCheckPatches));
+            LeaderboardGuard.Apply(_harmony);
 
             Ap.ApClient.OnItemReceived += Ap.ApRuntime.HandleItem;
             Ap.ApClient.OnConnected += Ap.ApRuntime.HandleInventoryChanged;

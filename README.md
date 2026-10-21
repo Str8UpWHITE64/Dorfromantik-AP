@@ -62,6 +62,9 @@ unless you set `AutoConnect = true` in that file. You can also edit `Host`, `Por
 is on at every launch; **Play Vanilla** in the window switches it off for that session only,
 and the **Archipelago** button at the top middle of the menu opens and closes the window.
 
+Randomizer runs don't post to the online leaderboard, set your local high score, or unlock
+Steam achievements; Vanilla play is unchanged.
+
 One thing is worth repeating here, because it looks like a broken install rather than a
 missing step: **Dorfromantik ships a stripped `mscorlib.dll`, and BepInEx crashes the game
 at startup without a complete one — silently, with no log file at all.** The release
