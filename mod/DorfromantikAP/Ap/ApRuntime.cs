@@ -42,18 +42,21 @@ namespace DorfromantikAP.Ap
             ApOverlay.NoteStack(__instance);
             Tick();
 
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             ApCheckPatches.PollForUndo();
         }
 
         /// <summary>The per-frame pump. Runs at most once a frame, whichever Update calls first.</summary>
         private static void Tick()
         {
-            if (!Plugin.ApModeEnabled.Value) return;
-
             var frame = UnityEngine.Time.frameCount;
             if (frame == _lastTickFrame) return;
             _lastTickFrame = frame;
+
+            // The connection window lives outside AP mode: it is how you get in and out.
+            ConnectionWindow.Tick();
+
+            if (!ApMode.On) return;
 
             EnsureConnected();
             Drain();
@@ -91,6 +94,9 @@ namespace DorfromantikAP.Ap
         {
             if (ApClient.IsConnected || ApClient.IsConnecting) return;
 
+            // With AutoConnect off, wait for the player to press Connect.
+            if (!Plugin.ApAutoConnect.Value && !ConnectionWindow.ConnectRequested) return;
+
             // Retry on a timer rather than every frame: a refused connection would
             // otherwise spawn one connect attempt per frame.
             var now = UnityEngine.Time.unscaledTime;
@@ -116,7 +122,7 @@ namespace DorfromantikAP.Ap
             }
 
             Plugin.Log.LogInfo($"[AP] Connecting to {host}:{port} as '{slot}'...");
-            ApClient.BeginConnect(host, port, slot, Plugin.ApPassword.Value, Plugin.ApUseTls.Value);
+            ApClient.BeginConnect(host, port, slot, Plugin.ApPassword.Value, Plugin.ForcedScheme());
         }
 
         private static void ApplySlotData()

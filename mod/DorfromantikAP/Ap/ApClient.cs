@@ -140,7 +140,7 @@ namespace DorfromantikAP.Ap
             };
         }
 
-        internal static void BeginConnect(string host, int port, string slot, string password, bool useTls)
+        internal static void BeginConnect(string host, int port, string slot, string password, bool? forcedTls)
         {
             if (IsConnected || IsConnecting) return;
 
@@ -152,7 +152,20 @@ namespace DorfromantikAP.Ap
             {
                 try
                 {
-                    ConnectBlocking(host, port, slot, password, useTls);
+                    // Try both schemes rather than making the player know which: an
+                    // Archipelago server is ws on localhost and wss on archipelago.gg, and
+                    // the wrong one looks like a timeout. Only "could not reach it" moves on
+                    // to the other scheme; a server that answered and refused the login is
+                    // the real answer.
+                    var schemes = new List<bool>(SchemesToTry(host, forcedTls));
+                    for (var i = 0; i < schemes.Count; i++)
+                    {
+                        _reachedServer = false;
+                        var last = i == schemes.Count - 1;
+                        if (ConnectBlocking(host, port, slot, password, schemes[i], last) || IsConnected) break;
+                        if (_reachedServer) break;
+                        PendingLog.Enqueue($"{(schemes[i] ? "wss" : "ws")} did not connect; trying the other scheme.");
+                    }
                 }
                 finally
                 {
@@ -167,6 +180,67 @@ namespace DorfromantikAP.Ap
             thread.Start();
         }
 
+        private static volatile bool _reachedServer;
+
+        /// <summary>
+        /// Which schemes to attempt, best guess first: plain ws for a server on this machine,
+        /// wss for anything else. A forced scheme (UseTls = ws or wss) is the only one tried.
+        /// </summary>
+        private static IEnumerable<bool> SchemesToTry(string host, bool? forced)
+        {
+            if (forced.HasValue)
+            {
+                yield return forced.Value;
+                yield break;
+            }
+
+            var local = string.IsNullOrEmpty(host)
+                        || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                        || host.StartsWith("127.")
+                        || host.Equals("::1", StringComparison.Ordinal);
+
+            yield return !local;
+            yield return local;
+        }
+
+        internal enum Tone { Plain, Busy, Good, Bad }
+
+        /// <summary>
+        /// The one-line connection state, in the same words for the connection window and the
+        /// bottom-left strip.
+        /// </summary>
+        internal static string StatusWords(out Tone tone)
+        {
+            tone = Tone.Plain;
+            if (IsConnected) { tone = Tone.Good; return "Connected"; }
+
+            var failure = FailureShort;
+            if (failure != null)
+            {
+                tone = Tone.Bad;
+                if (HadConnection && FailureUnreachable) { tone = Tone.Busy; return "AP reconnecting..."; }
+                return failure;
+            }
+            if (HadConnection) { tone = Tone.Busy; return "AP reconnecting..."; }
+            if (IsConnecting) { tone = Tone.Busy; return "Connecting..."; }
+            return "Not connected";
+        }
+
+        /// <summary>
+        /// Forgets the last failure and the retry back-off, for a fresh attempt the player
+        /// asked for (the connection window's Connect). Main thread only.
+        /// </summary>
+        internal static void ForgetFailure()
+        {
+            FailureShort = null;
+            _failureLong = null;
+            _lastFailureToast = null;
+            FailureUnreachable = false;
+            ConsecutiveFailures = 0;
+            HadConnection = false;
+            VersionWarning = null;
+        }
+
         private static void Fail(string text, bool unreachable)
         {
             FailureShort = text;
@@ -176,9 +250,9 @@ namespace DorfromantikAP.Ap
             _failureSerial++;
         }
 
-        private static void FailUnreachable(string host, int port, string detail)
+        private static void FailUnreachable(string host, int port, string detail, bool report)
         {
-            Fail($"Can't reach {host}:{port}", true);
+            if (report) Fail("Could not connect", true);
         }
 
         private static void FailLogin(LoginFailure failure, string slot)
@@ -187,23 +261,23 @@ namespace DorfromantikAP.Ap
             var has = new HashSet<ConnectionRefusedError>(codes);
 
             if (has.Contains(ConnectionRefusedError.InvalidSlot))
-                Fail($"No slot named '{slot}' in this room", false);
+                Fail($"No slot named {slot}", false);
             else if (has.Contains(ConnectionRefusedError.InvalidGame))
-                Fail($"Slot '{slot}' is not a Dorfromantik slot", false);
+                Fail("Wrong game", false);
             else if (has.Contains(ConnectionRefusedError.InvalidPassword))
-                Fail("Wrong room password", false);
+                Fail("Wrong password", false);
             else if (has.Contains(ConnectionRefusedError.IncompatibleVersion))
-                Fail("Server's Archipelago version is not compatible", false);
+                Fail("Incompatible version", false);
             else
             {
                 var reasons = failure != null && failure.Errors != null && failure.Errors.Length > 0
                     ? string.Join("; ", failure.Errors)
                     : "unknown reason";
-                Fail($"Server refused the login ({reasons})", false);
+                Fail($"Login refused: {reasons}", false);
             }
         }
 
-        private static bool ConnectBlocking(string host, int port, string slot, string password, bool useTls)
+        private static bool ConnectBlocking(string host, int port, string slot, string password, bool useTls, bool report)
         {
             if (IsConnected) return true;
 
@@ -251,7 +325,7 @@ namespace DorfromantikAP.Ap
                     PendingLog.Enqueue(
                         $"No RoomInfo within {timeout.TotalSeconds:0}s (socket state: " +
                         $"{(_session.Socket.Connected ? "connected" : "disconnected")}).");
-                    FailUnreachable(host, port, "no answer in time");
+                    FailUnreachable(host, port, "no answer in time", report);
                     Cleanup();
                     return false;
                 }
@@ -261,11 +335,12 @@ namespace DorfromantikAP.Ap
                     var fault = (Exception)connectTask.Exception;
                     while (fault.InnerException != null) fault = fault.InnerException;
                     PendingLog.Enqueue($"Connect failed: {fault.GetType().Name}: {fault.Message}");
-                    FailUnreachable(host, port, null);
+                    FailUnreachable(host, port, null, report);
                     Cleanup();
                     return false;
                 }
 
+                _reachedServer = true;
                 PendingLog.Enqueue($"Connected and RoomInfo received in {stopwatch.ElapsedMilliseconds} ms.");
 
                 stopwatch.Restart();
@@ -281,7 +356,7 @@ namespace DorfromantikAP.Ap
                 if (!loginTask.Wait(timeout))
                 {
                     PendingLog.Enqueue($"Login did not finish within {timeout.TotalSeconds:0}s.");
-                    FailUnreachable(host, port, "login timed out");
+                    FailUnreachable(host, port, "login timed out", true);
                     Cleanup();
                     return false;
                 }
@@ -326,7 +401,7 @@ namespace DorfromantikAP.Ap
             catch (Exception e)
             {
                 PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message}");
-                FailUnreachable(host, port, null);
+                FailUnreachable(host, port, null, report);
                 Cleanup();
                 return false;
             }

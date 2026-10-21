@@ -21,7 +21,7 @@ namespace DorfromantikAP
 
             Plugin.Log.LogInfo(
                 $"[Run] Started. Stack height={_startHeight} " +
-                $"(apMode={Plugin.ApModeEnabled.Value})");
+                $"(apMode={ApMode.On})");
         }
 
         [HarmonyPostfix]
@@ -34,7 +34,7 @@ namespace DorfromantikAP
                 $"questsDone={__instance.QuestFulfilledCount} questsFailed={__instance.QuestFailedCount} " +
                 $"perfect={__instance.PerfectPlacementCount}");
 
-            if (Plugin.ApModeEnabled.Value)
+            if (ApMode.On)
             {
                 Plugin.Log.LogInfo(
                     $"[Run] Blocked {TileEconomyPatches.BlockedGrants} vanilla grant(s) " +
@@ -51,7 +51,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(TileStack), nameof(TileStack.Advance), new[] { typeof(bool) })]
         private static void TileStack_Advance(TileStack __instance)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (__instance.RawHeight % 5 != 0) return;
             Plugin.Log.LogInfo($"[Run] stack height={__instance.RawHeight}");
         }

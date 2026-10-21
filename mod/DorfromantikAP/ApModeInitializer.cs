@@ -48,9 +48,46 @@ namespace DorfromantikAP
             return TileGeneratorField?.GetValue(tileStack) as TileGenerator;
         }
 
+        /// <summary>
+        /// Puts the game's own tile and quest settings back on a stack that was given the
+        /// AP copies earlier this session, for when the randomizer is switched off.
+        /// </summary>
+        internal static void Restore(TileStack tileStack)
+        {
+            try
+            {
+                var restored = false;
+                var generator = GetGenerator(tileStack);
+                if (generator != null && _originalTileGen != null && generator.Configuration == _apTileGen)
+                {
+                    generator.SetConfiguration(_originalTileGen);
+                    restored = true;
+                }
+
+                if (QuestManagerField?.GetValue(tileStack) is QuestManager qm
+                    && _originalQuestConfig != null && qm.Configuration == _apQuestConfig)
+                {
+                    qm.SetConfiguration(_originalQuestConfig);
+                    restored = true;
+                }
+
+                if (restored) Plugin.Log.LogInfo("[Gen] Restored the game's own tile and quest settings.");
+
+                // Say which settings a vanilla run really got, so a leftover AP copy shows.
+                var tileName = generator?.Configuration != null ? generator.Configuration.name : "none";
+                var questName = (QuestManagerField?.GetValue(tileStack) as QuestManager)?.Configuration;
+                Plugin.Log.LogInfo($"[Gen] Vanilla run: tile settings '{tileName}', quest settings " +
+                                   $"'{(questName != null ? questName.name : "none")}'{(restored ? " (restored)" : "")}.");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[Gen] Could not restore the game's own settings: {e}");
+            }
+        }
+
         internal static void Apply(TileStack tileStack, InventorySpec spec)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
 
             var generator = GetGenerator(tileStack);
             if (generator != null) ApplyTerrainWeights(generator, spec.Weights);

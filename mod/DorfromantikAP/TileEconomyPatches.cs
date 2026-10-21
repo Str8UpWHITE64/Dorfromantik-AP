@@ -34,7 +34,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(RewardSystem), nameof(RewardSystem.GainTiles))]
         private static bool GainTiles_Prefix(int count)
         {
-            if (!Plugin.ApModeEnabled.Value) return true;   // vanilla untouched
+            if (!ApMode.On) return true;   // vanilla untouched
             if (ApGrantInProgress) return true;             // our own grant
 
             BlockedGrants++;

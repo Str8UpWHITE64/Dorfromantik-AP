@@ -43,7 +43,7 @@ namespace DorfromantikAP
             new[] { typeof(MainMenuScreenType), typeof(bool) })]
         private static bool MainMenuUi_SwitchToScreen(MainMenuScreenType newActiveScreenType)
         {
-            if (!Plugin.ApModeEnabled.Value) return true;
+            if (!ApMode.On) return true;
             if (newActiveScreenType != MainMenuScreenType.None) return true;
             if (_closingAfterSceneLoad) return true;
             if (!ApDeck.CurrentRunIsOffline) return true;

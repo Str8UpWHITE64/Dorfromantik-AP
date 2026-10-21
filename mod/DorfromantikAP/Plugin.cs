@@ -13,8 +13,8 @@ namespace DorfromantikAP
     ///
     /// The config is deliberately small. Anything a seed depends on comes from the server
     /// rather than from a setting, so a player cannot produce a run their own multiworld
-    /// disagrees with; what remains is the room to connect to, one switch to turn the
-    /// randomizer off, and a few troubleshooting knobs.
+    /// disagrees with; what remains is the room to connect to (also editable in the
+    /// in-game connection window) and a few troubleshooting knobs.
     /// </summary>
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     public class Plugin : BaseUnityPlugin
@@ -30,14 +30,10 @@ namespace DorfromantikAP
         internal static ConfigEntry<int> ApPort;
         internal static ConfigEntry<string> ApSlot;
         internal static ConfigEntry<string> ApPassword;
-        internal static ConfigEntry<bool> ApUseTls;
+        internal static ConfigEntry<string> ApUseTls;
 
-        /// <summary>
-        /// Master switch for everything that mutates game state. On by default - installing
-        /// this mod is the act of asking for Archipelago - but it can be turned off to play
-        /// vanilla without uninstalling.
-        /// </summary>
-        internal static ConfigEntry<bool> ApModeEnabled;
+        /// <summary>Connect on its own at startup. Off: wait for Connect in the connection window.</summary>
+        internal static ConfigEntry<bool> ApAutoConnect;
 
         // ---------------------------------------------------------------------- advanced
         internal static ConfigEntry<float> ApReconnectSeconds;
@@ -70,6 +66,23 @@ namespace DorfromantikAP
         internal const float QuestTileProbability = 0.2f;
 
         private ConfigFile _cfg;
+
+        /// <summary>The config file, for the connection window to save through.</summary>
+        internal static ConfigFile Config { get; private set; }
+
+        internal static void SaveConfig() => Config?.Save();
+
+        /// <summary>
+        /// null when the scheme should be guessed from the host, which is the default.
+        /// Anything unrecognised counts as auto rather than failing over a typo.
+        /// </summary>
+        internal static bool? ForcedScheme()
+        {
+            var value = (ApUseTls.Value ?? "auto").Trim().ToLowerInvariant();
+            if (value == "wss" || value == "true") return true;
+            if (value == "ws" || value == "false") return false;
+            return null;
+        }
         private Harmony _harmony;
         private int _tickCount;
 
@@ -82,6 +95,11 @@ namespace DorfromantikAP
             // have to find and edit this file, so it gets a name they can recognise.
             _cfg = new ConfigFile(
                 Path.Combine(Paths.ConfigPath, "DorfromantikAP.cfg"), true, Info.Metadata);
+
+            // Nothing is written until SaveConfig: the connection window applies what the player
+            // typed at once, but only writes it to the file after a connection has worked, so
+            // a typo never replaces a good config.
+            _cfg.SaveOnConfigSet = false;
 
             // ------------------------------------------------------------ [Archipelago]
             // Bound in the order a player reads them; BepInEx sorts sections but not entries.
@@ -103,16 +121,15 @@ namespace DorfromantikAP
                 "Room password. Leave empty if the room has none.");
 
             ApUseTls = _cfg.Bind(
-                "Archipelago", "UseTls", true,
-                "Connect with wss:// instead of ws://. Rooms hosted on archipelago.gg need " +
-                "this on; a server on your own machine usually needs it off.");
+                "Archipelago", "UseTls", "auto",
+                "auto, ws or wss. Leave on auto: the scheme is guessed from the host (ws for " +
+                "localhost, wss otherwise) and the other is tried if that fails, so there is " +
+                "nothing to get wrong. Set it explicitly only to force one.");
 
-            ApModeEnabled = _cfg.Bind(
-                "Archipelago", "ApModeEnabled", true,
-                "Play the Archipelago randomizer. While on, your tile stack comes from the " +
-                "multiworld, the vanilla ways of earning tiles mid-run are disabled, and " +
-                "saves are redirected into their own folder so vanilla progress is never " +
-                "touched. Turn off to play the game normally without uninstalling the mod.");
+            ApAutoConnect = _cfg.Bind(
+                "Archipelago", "AutoConnect", true,
+                "Connect at startup with the settings above. Turn off to connect only when " +
+                "you press Connect in the connection window.");
 
             ShowOverlay = _cfg.Bind(
                 "Archipelago", "ShowOverlay", true,
@@ -143,17 +160,15 @@ namespace DorfromantikAP
                 "deck and connectivity measurements - to JSON files beside the plugin. " +
                 "Read-only, and only useful for developing the randomizer itself.");
 
+            Config = _cfg;
+            _cfg.Save();   // writes any entry this version added to an older file
+
             Log.LogInfo($"{PluginName} v{PluginVersion} starting up.");
-            if (ApModeEnabled.Value)
-            {
-                Log.LogWarning($"AP MODE ACTIVE - slot '{SaveIsolation.SlotFolder()}'. Saves are " +
-                               "redirected and vanilla tile rewards are disabled.");
-                Log.LogWarning($"AP save root: {SaveIsolation.SlotRoot()}");
-            }
-            else
-            {
-                Log.LogInfo("ApModeEnabled=False (read-only; vanilla play and saves untouched)");
-            }
+            // Every launch starts with the randomizer on. The connection window's Vanilla
+            // button turns it off for the session only; nothing about it is saved.
+            Log.LogWarning($"AP MODE ACTIVE - slot '{SaveIsolation.SlotFolder()}'. Saves are " +
+                           "redirected and vanilla tile rewards are disabled.");
+            Log.LogWarning($"AP save root: {SaveIsolation.SlotRoot()}");
 
             LogAssemblyIdentity();
 

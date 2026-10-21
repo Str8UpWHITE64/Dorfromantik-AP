@@ -70,7 +70,7 @@ namespace DorfromantikAP
         /// true: nothing has been dealt yet, and the menu backdrop that exists before the
         /// first deal is exactly what must not be resumed into.
         /// </summary>
-        internal static bool CurrentRunIsOffline { get; private set; } = true;
+        internal static bool CurrentRunIsOffline { get; set; } = true;
 
         private static bool[] _questSchedule = new bool[0];
         private static int _drawIndex;
@@ -167,7 +167,11 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(TileStack), nameof(TileStack.Setup))]
         private static void TileStack_Setup_Prefix(TileStack __instance)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On)
+            {
+                ApModeInitializer.Restore(__instance);
+                return;
+            }
 
             // Take in anything that arrived since the last frame, so it is in this deal.
             Ap.ApRuntime.Drain();
@@ -227,7 +231,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(TileGenerator), nameof(TileGenerator.GenerateTile))]
         private static void GenerateTile_Prefix(Tile baseTile, ref float overwriteQuestProbability)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (_questSchedule.Length == 0) return;
 
             // Only the tile-stack path is scheduled. Menu previewers, the frequency

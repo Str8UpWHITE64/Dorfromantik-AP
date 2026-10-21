@@ -24,7 +24,7 @@ namespace DorfromantikAP.Ap
         private static void RewardSystem_QuestStatusExecuted(
             QuestWatcher questWatcher, FulfillmentStatus fulfillmentStatus)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (fulfillmentStatus != FulfillmentStatus.Fulfilled) return;
 
             try
@@ -42,7 +42,7 @@ namespace DorfromantikAP.Ap
         [HarmonyPatch(typeof(TileStack), nameof(TileStack.Setup))]
         private static void TileStack_Setup()
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             ApProgress.OnRunStarted();
         }
 
@@ -90,7 +90,7 @@ namespace DorfromantikAP.Ap
         [HarmonyPatch(typeof(RewardSystem), nameof(RewardSystem.AddScore))]
         private static void RewardSystem_AddScore(RewardSystem __instance)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
 
             Current = __instance;
 

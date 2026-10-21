@@ -39,7 +39,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(RewardSystem), nameof(RewardSystem.GameOver))]
         private static void RewardSystem_GameOver(RewardSystem __instance)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (!Plugin.DebugDumps.Value) return;
             Measure(__instance, "end");
         }
@@ -56,7 +56,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(RewardSystem), nameof(RewardSystem.AddTilePlacementScore))]
         private static void RewardSystem_AddTilePlacementScore(RewardSystem __instance)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (!Plugin.DebugDumps.Value) return;
 
             var interval = 0;

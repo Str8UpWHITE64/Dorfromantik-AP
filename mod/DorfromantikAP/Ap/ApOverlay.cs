@@ -42,7 +42,7 @@ namespace DorfromantikAP.Ap
 
         /// <summary>Whether the overlay is on and drawing this frame.</summary>
         internal static bool Visible => Plugin.ShowOverlay != null && Plugin.ShowOverlay.Value
-                                         && Plugin.ApModeEnabled.Value;
+                                         && ApMode.On;
 
         /// <summary>The one-line status as last built.</summary>
         internal static string StatusText { get; private set; } = "";
@@ -106,13 +106,7 @@ namespace DorfromantikAP.Ap
         {
             var parts = new List<string>();
 
-            var failure = ApClient.FailureShort;
-            if (ApClient.IsConnected) parts.Add("AP connected");
-            else if (failure != null)
-                parts.Add((ApClient.HadConnection && ApClient.FailureUnreachable ? "AP reconnecting... " : "AP: ") + failure);
-            else if (ApClient.HadConnection) parts.Add("AP reconnecting...");
-            else if (ApClient.IsConnecting) parts.Add("AP connecting...");
-            else parts.Add("AP offline");
+            parts.Add(ApClient.StatusWords(out _));
 
             if (ApClient.IsConnected && ApClient.VersionWarning != null)
                 parts.Add(ApClient.VersionWarning);
@@ -156,7 +150,8 @@ namespace DorfromantikAP.Ap
                     var h = Screen.height / scale;
 
                     // Status strip: bottom-left, small and translucent.
-                    if (!string.IsNullOrEmpty(StatusText))
+                    // The connection window says the same thing in its own status line.
+                    if (!string.IsNullOrEmpty(StatusText) && !ConnectionWindow.Visible)
                     {
                         // Long messages (connection fixes) wrap instead of running off screen.
                         var content = new GUIContent(StatusText);

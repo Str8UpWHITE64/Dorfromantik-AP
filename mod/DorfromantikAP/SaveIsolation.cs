@@ -41,7 +41,7 @@ namespace DorfromantikAP
         [HarmonyPatch(typeof(Constants), nameof(Constants.persistentDataPath), MethodType.Getter)]
         private static void PersistentDataPath_Postfix(ref string __result)
         {
-            if (!Plugin.ApModeEnabled.Value) return;
+            if (!ApMode.On) return;
             if (string.IsNullOrEmpty(__result)) return;
 
             try
@@ -95,6 +95,16 @@ namespace DorfromantikAP
         internal static void ClearSeed()
         {
             SeedName = null;
+        }
+
+        /// <summary>
+        /// Rebuilds the save list for whichever root is current now. Called when the
+        /// randomizer is switched on or off on the main menu, so Resume and Your Games show
+        /// the right saves (the seed's, or the ordinary ones).
+        /// </summary>
+        internal static void RefreshSaveList()
+        {
+            RescanSaveFiles();
         }
 
         /// <summary>Sub-folder that absorbs everything written before the seed is known.</summary>

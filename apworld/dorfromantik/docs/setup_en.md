@@ -32,18 +32,26 @@ generate `BepInEx/config/DorfromantikAP.cfg`.
 
 ## Connecting
 
-Open `BepInEx\config\DorfromantikAP.cfg` and fill in your room:
+Start the game. A connection window opens over the main menu: fill in the host, port,
+your slot name (exactly as in your YAML) and the room password if it has one, then press
+**Connect**. It says "Connected" for a few seconds and closes. Once a connection works, what
+you entered is saved to `BepInEx\config\DorfromantikAP.cfg` (a typo is never saved), so from
+then on the game connects by itself at startup. You can also edit that file by hand:
 
 ```ini
 [Archipelago]
 Host = archipelago.gg     # or your server
 Port = 12345              # your room's port
 Slot = your slot name     # exactly as it appears in your YAML
-UseTls = true             # on for archipelago.gg, off for a local server
+Password =                # only if the room has one
+UseTls = auto            # auto picks ws or wss for you; ws or wss forces one
 ```
 
-That is everything. The randomizer is on by default, so there is no separate switch to
-find. Restart the game after editing.
+The randomizer is on at every launch. **Play Vanilla** in the window turns it off for that
+session only, to play the game normally; restart (or press **Connect** again) to get it
+back. The **Archipelago** button at the top right of the main menu opens and closes the
+window. If a connection fails, the window says why in a few words: "Could not connect",
+"No slot named X", "Wrong password", "Wrong game" or "Incompatible version".
 
 Archipelago runs use their own save folder (`Archipelago/<slot>/` inside the game's save
 directory), so your vanilla saves, rewards and challenge progress are never touched.

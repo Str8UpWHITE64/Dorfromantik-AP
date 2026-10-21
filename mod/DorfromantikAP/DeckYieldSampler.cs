@@ -37,7 +37,7 @@ namespace DorfromantikAP
             [HarmonyPatch(typeof(TileStack), nameof(TileStack.Setup))]
             private static void TileStack_Setup(TileStack __instance)
             {
-                if (!Plugin.ApModeEnabled.Value) return;
+                if (!ApMode.On) return;
                 if (!false) return;
                 Run(__instance);
             }
