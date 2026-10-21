@@ -37,8 +37,9 @@ namespace DorfromantikAP.Ap
 
         [HarmonyPostfix]
         [HarmonyPatch(typeof(TileStack), "Update")]
-        private static void TileStack_Update()
+        private static void TileStack_Update(TileStack __instance)
         {
+            ApOverlay.NoteStack(__instance);
             Tick();
 
             if (!Plugin.ApModeEnabled.Value) return;
@@ -56,6 +57,7 @@ namespace DorfromantikAP.Ap
 
             EnsureConnected();
             Drain();
+            ApOverlay.Tick();
 
             if (!ApClient.IsConnected) return;
 
@@ -76,6 +78,7 @@ namespace DorfromantikAP.Ap
             if (ApClient.JustConnected)
             {
                 ApClient.JustConnected = false;
+                ApClient.ConnectedAt = UnityEngine.Time.unscaledTime;
                 ApplySlotData();
             }
 

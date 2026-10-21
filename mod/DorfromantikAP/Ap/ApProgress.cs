@@ -292,6 +292,30 @@ namespace DorfromantikAP.Ap
                    $"best score {BestScore}";
         }
 
+        /// <summary>
+        /// The nearest unmet total-flag, single-run flag and score checks, as short text
+        /// for the on-screen status line ("flags 8/10, run 3/5, score 1800/2500").
+        /// Terrain-specific checks are left out to keep the line short.
+        /// </summary>
+        internal static string DescribeNextChecks()
+        {
+            var parts = new List<string>();
+            AddNext(parts, "flags", ApSlotConfig.FlagChecks, TotalFlags);
+            AddNext(parts, "run", ApSlotConfig.RunFlagChecks, RunLog.Count);
+            AddNext(parts, "score", ApSlotConfig.ScoreChecks, BestScore);
+            return parts.Count > 0 ? string.Join(", ", parts.ToArray()) : "none left";
+        }
+
+        private static void AddNext(List<string> parts, string label, IReadOnlyList<int> thresholds, int have)
+        {
+            int? next = null;
+            foreach (var t in thresholds)
+            {
+                if (t > have && (next == null || t < next.Value)) next = t;
+            }
+            if (next != null) parts.Add($"{label} {have}/{next.Value}");
+        }
+
         // ---------------------------------------------------------------------- sending
 
         /// <summary>

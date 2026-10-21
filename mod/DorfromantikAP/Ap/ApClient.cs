@@ -29,6 +29,18 @@ namespace DorfromantikAP.Ap
         private static readonly ConcurrentQueue<ItemInfo> PendingItems = new ConcurrentQueue<ItemInfo>();
         private static readonly ConcurrentQueue<string> PendingLog = new ConcurrentQueue<string>();
 
+        internal struct Toast
+        {
+            internal readonly string Kind;
+            internal readonly string Text;
+            internal Toast(string kind, string text) { Kind = kind; Text = text; }
+        }
+
+        private static readonly ConcurrentQueue<Toast> PendingToasts = new ConcurrentQueue<Toast>();
+
+        /// <summary>Unscaled time of the last completed login; items arriving just after are history.</summary>
+        internal static float ConnectedAt = float.MaxValue;
+
         internal static volatile bool IsConnected;
         internal static volatile bool IsConnecting;
 
@@ -287,6 +299,31 @@ namespace DorfromantikAP.Ap
         private static void HandleMessage(LogMessage message)
         {
             PendingLog.Enqueue(message.ToString());
+
+            // Live item traffic becomes an on-screen pop-up. Only this player's side of it:
+            // other players' items passing between themselves are not ours to announce.
+            try
+            {
+                if (message is ItemSendLogMessage send)
+                {
+                    var item = send.Item;
+                    var itemName = item.ItemName ?? "an item";
+                    var location = item.LocationName ?? "a check";
+                    var sender = send.Sender.Alias ?? send.Sender.Name;
+                    var receiver = send.Receiver.Alias ?? send.Receiver.Name;
+
+                    // Received items pop up from the item queue instead (see Pump): the
+                    // server's /send console command produces no message at all.
+                    if (!send.IsReceiverTheActivePlayer && send.IsSenderTheActivePlayer)
+                    {
+                        PendingToasts.Enqueue(new Toast("sent", $"Sent: {location} ({itemName} to {receiver})"));
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                PendingLog.Enqueue($"Pop-up for a message threw: {e.Message}");
+            }
         }
 
         private static void HandleSocketError(Exception exception, string message)
@@ -333,6 +370,11 @@ namespace DorfromantikAP.Ap
                 Plugin.Log.LogInfo($"[AP] {line}");
             }
 
+            while (PendingToasts.TryDequeue(out var toast))
+            {
+                ApOverlay.Push(toast.Kind, toast.Text);
+            }
+
             var received = false;
             while (PendingItems.TryDequeue(out var item))
             {
@@ -348,6 +390,25 @@ namespace DorfromantikAP.Ap
 
                 Plugin.Log.LogInfo($"[AP] Received item: {name}");
                 received = true;
+
+                // The history replayed on connect is not news; anything after it is.
+                if (UnityEngine.Time.unscaledTime - ConnectedAt > 3f)
+                {
+                    try
+                    {
+                        string where = item.LocationName;
+                        var from = item.Player.Alias ?? item.Player.Name;
+                        var ownCheck = _session != null && item.Player.Slot == _session.ConnectionInfo.Slot;
+                        ApOverlay.Push("received", ownCheck
+                            ? $"Received: {name} (your check: {where})"
+                            : $"Received: {name} (from {from})");
+                    }
+                    catch (Exception e)
+                    {
+                        ApOverlay.Push("received", $"Received: {name}");
+                        Plugin.Log.LogWarning($"[AP] Pop-up details unavailable: {e.Message}");
+                    }
+                }
 
                 try
                 {

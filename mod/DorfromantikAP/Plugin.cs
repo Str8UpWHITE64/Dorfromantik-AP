@@ -44,6 +44,9 @@ namespace DorfromantikAP
         internal static ConfigEntry<float> ApConnectTimeout;
         internal static ConfigEntry<bool> ApTraceExceptions;
 
+        /// <summary>The on-screen status line and item pop-ups.</summary>
+        internal static ConfigEntry<bool> ShowOverlay;
+
         /// <summary>
         /// Writes the game's own tables and this mod's measurements to JSON beside the
         /// plugin. One switch for the whole research toolkit, which is off for players: it
@@ -110,6 +113,11 @@ namespace DorfromantikAP
                 "multiworld, the vanilla ways of earning tiles mid-run are disabled, and " +
                 "saves are redirected into their own folder so vanilla progress is never " +
                 "touched. Turn off to play the game normally without uninstalling the mod.");
+
+            ShowOverlay = _cfg.Bind(
+                "Archipelago", "ShowOverlay", true,
+                "Show a small status line (connection, tiles left, next checks) and pop-ups " +
+                "for items you receive and checks you send.");
 
             // ------------------------------------------------------- [Troubleshooting]
 
