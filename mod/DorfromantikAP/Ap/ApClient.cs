@@ -33,7 +33,8 @@ namespace DorfromantikAP.Ap
         {
             internal readonly string Kind;
             internal readonly string Text;
-            internal Toast(string kind, string text) { Kind = kind; Text = text; }
+            internal readonly string Item, Class;
+            internal Toast(string kind, string text, string item = null, string cls = null) { Kind = kind; Text = text; Item = item; Class = cls; }
         }
 
         private static readonly ConcurrentQueue<Toast> PendingToasts = new ConcurrentQueue<Toast>();
@@ -473,7 +474,7 @@ namespace DorfromantikAP.Ap
                     // server's /send console command produces no message at all.
                     if (!send.IsReceiverTheActivePlayer && send.IsSenderTheActivePlayer)
                     {
-                        PendingToasts.Enqueue(new Toast("sent", $"Sent: {itemName} to {receiver} ({location})"));
+                        PendingToasts.Enqueue(new Toast("sent", $"Sent: {itemName} to {receiver} ({location})", itemName, ApOverlay.ClassOf(item.Flags)));
                     }
                 }
             }
@@ -553,7 +554,7 @@ namespace DorfromantikAP.Ap
 
             while (PendingToasts.TryDequeue(out var toast))
             {
-                ApOverlay.Push(toast.Kind, toast.Text);
+                ApOverlay.Push(toast.Kind, toast.Text, toast.Item, toast.Class);
             }
 
             var received = false;
@@ -569,7 +570,7 @@ namespace DorfromantikAP.Ap
                     name = $"<id {item.ItemId}>";
                 }
 
-                Plugin.Log.LogInfo($"[AP] Received item: {name}");
+                Plugin.Log.LogInfo($"[AP] Received item: {name} (flags {(int)item.Flags}, {ApOverlay.ClassOf(item.Flags)})");
                 received = true;
 
                 // The history replayed on connect is not news; anything after it is.
@@ -583,11 +584,11 @@ namespace DorfromantikAP.Ap
                         var ownCheck = _session != null && item.Player.Slot == _session.ConnectionInfo.Slot;
                         ApOverlay.Push("received", ownCheck
                             ? $"Received: {name} (your check: {where})"
-                            : $"Received: {name} (from {from})");
+                            : $"Received: {name} (from {from})", name, ApOverlay.ClassOf(item.Flags));
                     }
                     catch (Exception e)
                     {
-                        ApOverlay.Push("received", $"Received: {name}");
+                        ApOverlay.Push("received", $"Received: {name}", name, "filler");
                         Plugin.Log.LogWarning($"[AP] Pop-up details unavailable: {e.Message}");
                     }
                 }

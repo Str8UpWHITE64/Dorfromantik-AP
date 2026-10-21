@@ -383,7 +383,7 @@ namespace DorfromantikAP
                     _host = new GameObject("DorfromantikAP.ConnectionWindow");
                     _host.hideFlags = HideFlags.HideAndDontSave;
                     UnityEngine.Object.DontDestroyOnLoad(_host);
-                    _host.AddComponent<WindowBehaviour>();
+                    _behaviour = _host.AddComponent<WindowBehaviour>();
                 }
 
                 // A connect that worked: write what was typed, show "Connected" for a moment.
@@ -624,8 +624,26 @@ namespace DorfromantikAP
             }
         }
 
+        private static WindowBehaviour _behaviour;
+
+        /// <summary>
+        /// An exact-colour rectangle for other overlays (the pop-ups). False until the glyph
+        /// block has been measured, so the caller falls back to its own fill.
+        /// </summary>
+        internal static bool TryFlat(Rect r, Color color)
+        {
+            return _behaviour != null && _behaviour.TryFlatShared(r, color);
+        }
+
         private sealed class WindowBehaviour : MonoBehaviour
         {
+            internal bool TryFlatShared(Rect r, Color color)
+            {
+                if (!_gbOk || _glyph == null) return false;
+                Flat(r, color);
+                return true;
+            }
+
             private GUIStyle _label, _title, _field, _button, _status, _box, _glyph;
 
             // ---- exact colour fills

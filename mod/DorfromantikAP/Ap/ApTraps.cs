@@ -123,17 +123,17 @@ namespace DorfromantikAP.Ap
             {
                 if (live && TryDrainNow(index)) return true;
                 DrainQueue.Add(index);
-                if (live) ApOverlay.Push("trap", $"Trap: Tile Drain (-{TileDrainSize} tiles next run)");
+                if (live) ApOverlay.Push("trap", $"Trap: Tile Drain (-{TileDrainSize} tiles next run)", "Tile Drain", "trap");
             }
             else if (kind == "terrain_lock")
             {
                 LockQueue.Add(index);
-                if (live) ApOverlay.Push("trap", "Trap: Terrain Lock (next run)");
+                if (live) ApOverlay.Push("trap", "Trap: Terrain Lock (next run)", "Terrain Lock", "trap");
             }
             else if (kind == "flag_fog")
             {
                 FogQueue.Add(index);
-                if (live) ApOverlay.Push("trap", "Trap: Flag Fog (next run)");
+                if (live) ApOverlay.Push("trap", "Trap: Flag Fog (next run)", "Flag Fog", "trap");
             }
             else
             {
