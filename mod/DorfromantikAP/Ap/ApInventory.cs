@@ -24,9 +24,13 @@ namespace DorfromantikAP.Ap
         private static Dictionary<string, string> _rewardItemNames = new Dictionary<string, string>();
         private static string _questTileItem = "Quest Tile";
         private static string _tilePackItem = "Tile Pack";
+        private static string _spareTileItem = "Spare Tile";
 
         internal static int QuestTiles { get; private set; }
         internal static int GenericTilePacks { get; private set; }
+        /// <summary>Spare Tiles received (the one-tile filler). Absent from old seeds.</summary>
+        internal static int SpareTiles { get; private set; }
+        internal static int SpareTileSize { get; private set; } = 1;
         internal static int TilesPerPack { get; private set; } = 5;
 
         internal static IReadOnlyDictionary<GroupTypeId, int> TerrainPacks => Terrain;
@@ -41,6 +45,7 @@ namespace DorfromantikAP.Ap
             Rewards.Clear();
             QuestTiles = 0;
             GenericTilePacks = 0;
+            SpareTiles = 0;
             Ready = false;
         }
 
@@ -54,6 +59,8 @@ namespace DorfromantikAP.Ap
                 _rewardItemNames = ReadStringMap(slotData, "reward_items");
                 _questTileItem = ReadString(slotData, "quest_tile_item", "Quest Tile");
                 _tilePackItem = ReadString(slotData, "tile_pack_item", "Tile Pack");
+                _spareTileItem = ReadString(slotData, "spare_tile_item", "Spare Tile");
+                SpareTileSize = Math.Max(1, ReadInt(slotData, "spare_tile_size", 1));
                 TilesPerPack = Math.Max(1, ReadInt(slotData, "tiles_per_pack", 5));
 
                 Ready = true;
@@ -90,6 +97,12 @@ namespace DorfromantikAP.Ap
                 return;
             }
 
+            if (itemName == _spareTileItem)
+            {
+                SpareTiles++;
+                return;
+            }
+
             if (_rewardItemNames.TryGetValue(itemName, out var rewardId))
             {
                 if (Rewards.Add(rewardId)) ApRewards.Unlock(rewardId);
@@ -104,7 +117,7 @@ namespace DorfromantikAP.Ap
         {
             var packs = GenericTilePacks;
             foreach (var kv in Terrain) packs += kv.Value;
-            return packs * TilesPerPack;
+            return packs * TilesPerPack + SpareTiles * SpareTileSize;
         }
 
         /// <summary>
@@ -127,6 +140,7 @@ namespace DorfromantikAP.Ap
             }
 
             spec.OrdinaryTiles += GenericTilePacks * TilesPerPack;
+            spec.OrdinaryTiles += SpareTiles * SpareTileSize;
             return spec;
         }
 
@@ -139,7 +153,7 @@ namespace DorfromantikAP.Ap
                 sb.Append($"{kv.Key} x{kv.Value}");
             }
             if (sb.Length == 0) sb.Append("no terrain");
-            return $"{sb} | generic x{GenericTilePacks} | quest x{QuestTiles} | " +
+            return $"{sb} | generic x{GenericTilePacks} | spare x{SpareTiles} | quest x{QuestTiles} | " +
                    $"{TotalTiles()} tiles @ {TilesPerPack}/pack";
         }
 

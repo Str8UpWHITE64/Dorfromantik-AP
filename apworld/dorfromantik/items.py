@@ -18,11 +18,15 @@ if TYPE_CHECKING:
 TERRAIN_ID_BASE = 100
 QUEST_TILE_ID = 200
 TILE_PACK_ID = 201
+SPARE_TILE_ID = 202
 REWARD_ID_BASE = 300
 TRAP_ID_BASE = 400
 
 QUEST_TILE = "Quest Tile"
 TILE_PACK = "Tile Pack"
+SPARE_TILE = "Spare Tile"
+# The filler grants exactly one tile, whatever Tiles Per Pack says.
+SPARE_TILE_SIZE = 1
 
 TILE_DRAIN = "Tile Drain"
 TERRAIN_LOCK = "Terrain Lock"
@@ -43,6 +47,7 @@ def _build_item_name_to_id() -> dict[str, int]:
 
     ids[QUEST_TILE] = QUEST_TILE_ID
     ids[TILE_PACK] = TILE_PACK_ID
+    ids[SPARE_TILE] = SPARE_TILE_ID
 
     for index, reward in enumerate(data.REWARD_UNLOCKS):
         ids[reward.name] = REWARD_ID_BASE + index
@@ -91,6 +96,10 @@ def classification_for(name: str) -> ItemClassification:
     if name == TILE_PACK:
         return ItemClassification.useful
 
+    # The one-tile leftover filler.
+    if name == SPARE_TILE:
+        return ItemClassification.filler
+
     # Reward unlocks change this player's game: each one adds quest-tile types and biome
     # palettes to what the game can offer. No check requires a particular one, because a
     # run's flag count is forced by the Quest Tile schedule whichever quest types fill it,
@@ -110,7 +119,7 @@ def create_item(world: DorfromantikWorld, name: str) -> DorfromantikItem:
 
 
 def get_random_filler_item_name(world: DorfromantikWorld) -> str:
-    return TILE_PACK
+    return SPARE_TILE
 
 
 def trap_weights(world: DorfromantikWorld) -> dict[str, int]:
@@ -124,7 +133,7 @@ def trap_weights(world: DorfromantikWorld) -> dict[str, int]:
 
 def pick_filler_names(world: DorfromantikWorld, count: int) -> list[str]:
     """
-    The names of the filler items. Normally all Tile Packs; the Trap Percentage option turns
+    The names of the filler items. Normally all Spare Tiles; the Trap Percentage option turns
     that share of them into traps. This only swaps filler for filler, so the number of items
     is exactly `count` whatever the option says.
     """

@@ -164,6 +164,8 @@ class DorfromantikWorld(World):
         }
         slot_data["quest_tile_item"] = items.QUEST_TILE
         slot_data["tile_pack_item"] = items.TILE_PACK
+        slot_data["spare_tile_item"] = items.SPARE_TILE
+        slot_data["spare_tile_size"] = items.SPARE_TILE_SIZE
         slot_data["starting_terrains"] = self.starting_terrains
         slot_data["trap_items"] = dict(items.TRAP_KEYS)
         slot_data["tile_drain_size"] = self.options.tile_drain_size.value

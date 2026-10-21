@@ -21,6 +21,7 @@ class TestClassification(bases.DorfromantikTestBase):
 
     def test_tile_pack_stays_useful_and_terrain_progression(self) -> None:
         self.assertEqual(ItemClassification.useful, items.classification_for(items.TILE_PACK))
+        self.assertEqual(ItemClassification.filler, items.classification_for(items.SPARE_TILE))
         for name in items.ITEM_NAME_TO_TERRAIN:
             self.assertEqual(ItemClassification.progression, items.classification_for(name))
 

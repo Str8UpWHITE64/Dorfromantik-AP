@@ -14,7 +14,7 @@ def tiles_in_logic(state: CollectionState, world: DorfromantikWorld) -> int:
     """
     Tiles logic is willing to assume the player has.
 
-    Only terrain packs are counted. Generic Tile Packs also lengthen runs, but leaving
+    Only terrain packs are counted. Spare Tiles also lengthen runs, but leaving
     them out keeps every estimate on the pessimistic side.
     """
     per_pack = world.pool_plan.tiles_per_pack

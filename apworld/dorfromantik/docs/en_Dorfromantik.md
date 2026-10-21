@@ -26,7 +26,8 @@ Items:
 - **Terrain tiles** (Forest, Field, Village, Water, Train Track). Each grants both more
   tiles and a heavier presence of that terrain in the mix.
 - **Quest Tiles**, each adding one guaranteed flag tile to every run.
-- **Tile Packs**, generic tiles with no terrain preference.
+- **Spare Tiles**, the filler: one generic tile each, with no terrain preference. (Older seeds
+  may hold generic Tile Packs instead.)
 - **Traps**, if you turn them on (see below).
 - The game's **tile and biome unlocks**, such as the windmill, the boat, and the Sakura
   biome. The Include Reward Unlocks option picks which of them are shuffled: all of them,
@@ -47,7 +48,7 @@ inside a single run, so the run itself has to carry them.
 
 ## What are traps?
 
-Off by default. The Trap Percentage option turns that share of your filler Tile Packs into
+Off by default. The Trap Percentage option turns that share of your filler Spare Tiles into
 traps. They take the place of filler only, so the number of items and checks does not change
 and no check ever needs one. A pop-up tells you when one arrives.
 

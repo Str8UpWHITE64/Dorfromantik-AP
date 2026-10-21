@@ -10,7 +10,7 @@ namespace DorfromantikAP.Ap
     /// <summary>
     /// Trap items: Tile Drain, Terrain Lock and Flag Fog.
     ///
-    /// A trap replaces a filler Tile Pack in the pool, so it changes the mix of items and
+    /// A trap replaces a filler Spare Tile in the pool, so it changes the mix of items and
     /// never the pool size, and logic ignores it. This class decides when each one bites.
     ///
     ///   Tile Drain    removes tiles from the stack. Mid-run it takes effect straight away; out

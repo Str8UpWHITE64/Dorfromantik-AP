@@ -1,5 +1,5 @@
 """
-Traps replace filler Tile Packs and nothing else: the pool size, the check count and
+Traps replace filler Spare Tiles and nothing else: the pool size, the check count and
 logic are the same with traps on or off.
 """
 
@@ -20,7 +20,7 @@ def traps_in(names: list[str]) -> list[str]:
 
 
 def without_filler(names: list[str]) -> list[str]:
-    return sorted(n for n in names if n != items.TILE_PACK and n not in items.TRAP_KEYS)
+    return sorted(n for n in names if n != items.SPARE_TILE and n not in items.TRAP_KEYS)
 
 
 class TestTrapsOff(bases.DorfromantikTestBase):
@@ -58,13 +58,13 @@ class TestTrapsOn(bases.DorfromantikTestBase):
         self.assertEqual([], traps_in(plain))
         self.assertEqual(len(plain), len(names))
         self.assertEqual(without_filler(plain), without_filler(names))
-        packs_plain = plain.count(items.TILE_PACK)
-        packs_trap = names.count(items.TILE_PACK)
+        packs_plain = plain.count(items.SPARE_TILE)
+        packs_trap = names.count(items.SPARE_TILE)
         self.assertEqual(packs_plain, packs_trap + len(traps))
 
     def test_share_is_about_half_the_filler(self) -> None:
         names = pool(self)
-        filler = len(traps_in(names)) + names.count(items.TILE_PACK)
+        filler = len(traps_in(names)) + names.count(items.SPARE_TILE)
         self.assertEqual(int(filler * 0.5 + 0.5), len(traps_in(names)))
 
     def test_logic_ignores_traps(self) -> None:
@@ -91,7 +91,7 @@ class TestTrapWeights(bases.DorfromantikTestBase):
         traps = traps_in(pool(self))
         self.assertGreater(len(traps), 0)
         self.assertEqual({items.FLAG_FOG}, set(traps))
-        self.assertEqual(0, pool(self).count(items.TILE_PACK))
+        self.assertEqual(0, pool(self).count(items.SPARE_TILE))
 
     def test_drain_size_goes_to_slot_data(self) -> None:
         self.assertEqual(5, self.world.fill_slot_data()["tile_drain_size"])
