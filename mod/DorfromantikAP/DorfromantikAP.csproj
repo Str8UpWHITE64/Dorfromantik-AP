@@ -16,7 +16,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>DorfromantikAP</AssemblyName>
     <RootNamespace>DorfromantikAP</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <LangVersion>latest</LangVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- A class library does not copy its NuGet dependencies to the output folder by
@@ -25,6 +25,11 @@
     <!-- Unity/BepInEx assemblies are not signed against netstandard refs; this is expected. -->
     <NoWarn>$(NoWarn);MSB3277;CS0436</NoWarn>
     <DebugType>portable</DebugType>
+    <!-- Keep the build machine's folder layout out of the shipped DLL, which would
+         otherwise record the full path of its .pdb. The repo root is mapped to /src. -->
+    <Deterministic>true</Deterministic>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\'))</RepoRoot>
+    <PathMap>$(RepoRoot)=/src/</PathMap>
   </PropertyGroup>
 
   <ItemGroup Label="BepInEx">

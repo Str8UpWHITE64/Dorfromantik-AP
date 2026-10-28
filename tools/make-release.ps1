@@ -30,6 +30,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# The BepInEx 5 build the zip is made to ship. Change this one line when moving to a newer
+# 5.x release; the script refuses to pack any other version.
+$ExpectedBepInExVersion = "5.4.23.5"
+
 $repo = (Join-Path $PSScriptRoot "..") | Resolve-Path
 $pluginBin = Join-Path $repo "mod\DorfromantikAP\bin\Release"
 $licenses = Join-Path $repo "licenses"
@@ -84,6 +88,16 @@ foreach ($entry in $sources.GetEnumerator()) {
     }
 }
 
+# The BepInEx being packed must be the expected 5.x build, not whatever the folder holds.
+$bepinexDll = Join-Path $GameDir "BepInEx\core\BepInEx.dll"
+$bepinexVersion = $null
+if (Test-Path $bepinexDll) {
+    $bepinexVersion = (Get-Item $bepinexDll).VersionInfo.FileVersion
+    if ($bepinexVersion -ne $ExpectedBepInExVersion) {
+        $problems += "BepInEx in '$GameDir' is version '$bepinexVersion', but this release packs BepInEx $ExpectedBepInExVersion. Install that version there, or change `$ExpectedBepInExVersion at the top of this script."
+    }
+}
+
 # The whole point of the bundle. Shipping a config without this produces a game that
 # crashes on launch writing no log, which reads as "the mod is broken".
 $doorstopIni = $sources["doorstop_config.ini"]
@@ -114,6 +128,7 @@ Copy-Item $sources["unstripped_corlib"] (Join-Path $stage "unstripped_corlib") -
 $bepinex = Join-Path $stage "BepInEx"
 New-Item -ItemType Directory -Path $bepinex | Out-Null
 Copy-Item $sources["BepInEx core"] (Join-Path $bepinex "core") -Recurse
+Write-Host "Packed BepInEx $bepinexVersion"
 
 # The plugin comes from bin\Release, never from the installed plugins folder - the
 # diagnostics write their dumps into that folder, and those are the game's data, not ours.
@@ -138,21 +153,16 @@ INSTALL
 
   Steam: right-click Dorfromantik > Manage > Browse local files.
 
-FIRST RUN
-  Launch the game once, then quit. That creates
-  BepInEx\config\DorfromantikAP.cfg
-
 CONNECT
-  Open that file and fill in your room:
+  Start the game. A connection window opens over the main menu. Type your server
+  (host and port), your slot name exactly as it appears in your YAML, and the password
+  if the room has one, then press Connect. The game only connects when you press
+  Connect.
 
-    [Archipelago]
-    Host   = archipelago.gg   (or your server)
-    Port   = your room's port
-    Slot   = your slot name, exactly as it appears in your YAML
-    UseTls = true             (on for archipelago.gg, off for a local server)
-
-  That is everything - the randomizer is on by default. Restart the game after
-  editing.
+  Once a connection works, what you entered is saved to
+  BepInEx\config\DorfromantikAP.cfg, so next time the window is already filled in.
+  The Archipelago button at the top middle of the main menu opens and closes the
+  window, and Play Vanilla switches the randomizer off for that session.
 
 PLAY
   Start runs from "Your Games > New Game", in Classic mode. Your stack holds exactly
