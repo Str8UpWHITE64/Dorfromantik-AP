@@ -36,8 +36,8 @@ Start the game. A connection window opens over the main menu: fill in the host, 
 your slot name (exactly as in your YAML) and the room password if it has one, then press
 **Connect**. It says "Connected" for a few seconds and closes. Once a connection works, what
 you entered is saved to `BepInEx\config\DorfromantikAP.cfg` (a typo is never saved), so the
-window is already filled in next time: just press **Connect**. The game does not connect by
-itself unless you add `AutoConnect = true` to that file. You can also edit it by hand:
+window is already filled in next time: just press **Connect**. The game never connects by
+itself: it only connects when you press **Connect** (or Enter). You can also edit it by hand:
 
 ```ini
 [Archipelago]

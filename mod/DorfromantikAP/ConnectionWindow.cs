@@ -19,9 +19,9 @@ namespace DorfromantikAP
     /// config file only after a connection has worked, so a typo never replaces a good
     /// config. The password is masked on screen.
     ///
-    /// When it shows (main menu only): while not connected, if the settings cannot connect
-    /// yet (no slot name), AutoConnect is off, a connect attempt has failed, or Connect has
-    /// been pressed. After a connect it stays for a few seconds saying "Connected", then
+    /// When it shows (main menu only): whenever the game is not connected, until it is closed
+    /// by hand. The game never connects before Connect (or Enter) is pressed here. After a
+    /// connect it stays for a few seconds saying "Connected", then
     /// closes. A small "Archipelago" button in a corner of the menu opens and closes it by
     /// hand.
     ///
@@ -93,7 +93,7 @@ namespace DorfromantikAP
         /// <summary>The typed settings were written to the config file after a connection worked.</summary>
         internal static bool SavedToConfig { get; private set; }
 
-        /// <summary>Connect has been pressed this session (lets a no-auto-connect setup start connecting).</summary>
+        /// <summary>Connect has been pressed this session (nothing connects before this).</summary>
         internal static bool ConnectRequested { get; private set; }
 
         internal static int ConnectPresses { get; private set; }
@@ -126,10 +126,7 @@ namespace DorfromantikAP
                 if (ApClient.IsConnected) return Time.unscaledTime < _connectedUntil;
                 if (_dismissed) return false;
                 if (ApClient.HadConnection) return false;   // retrying after a drop: the strip says so
-                return _pressed
-                       || ApClient.ConsecutiveFailures > 0
-                       || !HasTarget()
-                       || !Plugin.ApAutoConnect.Value;
+                return true;
             }
         }
 
@@ -463,7 +460,7 @@ namespace DorfromantikAP
                 t = ApClient.Tone.Busy;
             }
             else if (ApClient.FailureShort == null && !ApClient.HadConnection && HasTarget()
-                     && (Plugin.ApAutoConnect.Value || ConnectRequested))
+                     && ConnectRequested)
             {
                 // Connecting is about to start or under way: say so until the first attempt fails.
                 text = "Connecting...";

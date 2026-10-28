@@ -56,8 +56,8 @@ See the [setup guide](apworld/dorfromantik/docs/setup_en.md) for the full walkth
 **To connect**, start the game: a connection window opens over the main menu. Fill in the
 host, port, slot name (and password, if the room has one) and press **Connect**. Once the
 connection works, what you entered is saved to `BepInEx\config\DorfromantikAP.cfg`, so next
-time the window is already filled in: press **Connect**. The game never connects by itself
-unless you set `AutoConnect = true` in that file. You can also edit `Host`, `Port`, `Slot`,
+time the window is already filled in: press **Connect**. The game never connects by itself:
+it only connects when you press **Connect** (or Enter). You can also edit `Host`, `Port`, `Slot`,
 `Password` there (`UseTls` stays on `auto`, which picks ws or wss for you). The randomizer
 is on at every launch; **Play Vanilla** in the window switches it off for that session only,
 and the **Archipelago** button at the top middle of the menu opens and closes the window.

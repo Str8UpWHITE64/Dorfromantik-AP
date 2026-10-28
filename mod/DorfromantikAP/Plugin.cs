@@ -33,7 +33,6 @@ namespace DorfromantikAP
         internal static ConfigEntry<string> ApUseTls;
 
         /// <summary>Connect on its own at startup. Off: wait for Connect in the connection window.</summary>
-        internal static ConfigEntry<bool> ApAutoConnect;
 
         // ---------------------------------------------------------------------- advanced
         internal static ConfigEntry<float> ApReconnectSeconds;
@@ -125,11 +124,6 @@ namespace DorfromantikAP
                 "auto, ws or wss. Leave on auto: the scheme is guessed from the host (ws for " +
                 "localhost, wss otherwise) and the other is tried if that fails, so there is " +
                 "nothing to get wrong. Set it explicitly only to force one.");
-
-            ApAutoConnect = _cfg.Bind(
-                "Archipelago", "AutoConnect", false,
-                "Connect at startup with the settings above. Off (the default): the connection " +
-                "window opens on the main menu and the game connects when you press Connect.");
 
             ShowOverlay = _cfg.Bind(
                 "Archipelago", "ShowOverlay", true,

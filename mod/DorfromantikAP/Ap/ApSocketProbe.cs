@@ -30,6 +30,7 @@ namespace DorfromantikAP.Ap
         private static void TileStack_Setup()
         {
             if (!Plugin.DebugDumps.Value) return;
+            if (!ConnectionWindow.ConnectRequested) return;
             if (_probed) return;
             _probed = true;
 

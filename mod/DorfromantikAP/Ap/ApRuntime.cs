@@ -95,8 +95,8 @@ namespace DorfromantikAP.Ap
         {
             if (ApClient.IsConnected || ApClient.IsConnecting) return;
 
-            // With AutoConnect off, wait for the player to press Connect.
-            if (!Plugin.ApAutoConnect.Value && !ConnectionWindow.ConnectRequested) return;
+            // Nothing connects until the player presses Connect (or Enter) in the window.
+            if (!ConnectionWindow.ConnectRequested) return;
 
             // Retry on a timer rather than every frame: a refused connection would
             // otherwise spawn one connect attempt per frame.
