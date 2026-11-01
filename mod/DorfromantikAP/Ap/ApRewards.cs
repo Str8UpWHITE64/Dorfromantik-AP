@@ -66,6 +66,7 @@ namespace DorfromantikAP.Ap
                         library.UpdateRewardState(rewardId, RewardState.Completed, saveRewards: false);
                         Applied.Add(rewardId);
                         Plugin.Log.LogInfo($"[AP] Unlocked reward '{rewardId}'.");
+                        ApLog.Info("items", $"Unlocked the game reward {rewardId}");
                         return true;
                     }
                 }

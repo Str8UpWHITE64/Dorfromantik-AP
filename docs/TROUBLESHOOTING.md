@@ -50,5 +50,17 @@ real items. Use Your Games, New Game.
 
 ## Reporting a bug
 
-Send `BepInEx\LogOutput.log`, your YAML, and what you were doing. The log is overwritten at
-every launch, so copy it before you start the game again.
+Send the newest `BepInEx\DorfromantikAP\logs\AP_<date>_<time>.log` from the game folder, your
+YAML, and what you were doing. The mod writes one such file per launch and keeps the newest
+10. The password is never written to it, and paths are shortened to be relative to the game
+folder.
+
+If the game crashed, also send `BepInEx\LogOutput.log`. BepInEx overwrites it at every launch,
+so copy it before you start the game again.
+
+### More detail in the log
+
+In `BepInEx\config\DorfromantikAP.cfg`, under `[Troubleshooting]`, setting `DebugLog = true`
+adds DEBUG lines to the session log: every message from the Archipelago library and its
+internal exceptions. It is off by default because it is noisy. Turn it on before reproducing
+a connection problem.

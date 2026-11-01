@@ -94,6 +94,8 @@ namespace DorfromantikAP.Ap
             TileDrainSize = Math.Max(1, Math.Min(10, ApInventory.ReadNumber(slotData, "tile_drain_size", 3)));
             Load();
 
+            ApLog.Info("items", $"Traps in this seed: {_trapKeys.Count} kind(s), Tile Drain removes {TileDrainSize} tile(s); " +
+                                $"{Applied.Count} applied in earlier sessions");
             Plugin.Log.LogInfo($"[Trap] {_trapKeys.Count} trap kind(s), drain {TileDrainSize} tile(s); " +
                                $"{Applied.Count} applied before.");
         }
@@ -118,6 +120,8 @@ namespace DorfromantikAP.Ap
 
             var kind = _trapKeys[itemName];
             Plugin.Log.LogInfo($"[Trap] Received {itemName} #{index} ({(live ? "new" : "history")}).");
+            ApLog.Info("items", $"Trap {itemName} #{index} is {(live ? "new" : "from the replayed history")}; " +
+                                $"{(live ? "applying it" : "queued until it can apply")}");
 
             if (kind == "tile_drain")
             {
@@ -168,6 +172,9 @@ namespace DorfromantikAP.Ap
                     ? $"Trap: Tile Drain (-{remove} tiles)"
                     : "Trap: Tile Drain (stack too small, spared)");
                 Plugin.Log.LogInfo($"[Trap] Live drain: {height} -> {stack.Height} tiles.");
+                ApLog.Info("items", remove > 0
+                    ? $"Applied Tile Drain: removed {remove} tiles from the stack ({height} to {stack.Height})"
+                    : $"Applied Tile Drain: spared, the stack ({height}) is at its floor");
                 return true;
             }
             catch (Exception e)
@@ -221,6 +228,7 @@ namespace DorfromantikAP.Ap
 
             DrainedThisRun = removed;
             LastEffect = $"drain -{removed} ({count} trap(s), at the deal)";
+            ApLog.Info("items", $"Applied Tile Drain: removed {removed} tiles from the new stack ({count} trap(s))");
             ApOverlay.Push("trap", removed > 0
                 ? $"Tile Drain: -{removed} tiles this run"
                 : "Tile Drain: stack too small, spared");
@@ -254,6 +262,7 @@ namespace DorfromantikAP.Ap
             LastEffect = $"lock {LockedTerrain}";
             ApOverlay.Push("trap", $"Terrain Lock: {DisplayName(pick)} is out this run");
             Plugin.Log.LogInfo($"[Trap] Terrain Lock: {pick} left out of this run.");
+            ApLog.Info("items", $"Applied Terrain Lock: {ApSlotConfig.NameOf(pick)} is left out of this run");
         }
 
         private static void ApplyFog(InventorySpec spec)
@@ -281,9 +290,10 @@ namespace DorfromantikAP.Ap
             LastEffect = $"fog -{clear} flags";
             ApOverlay.Push("trap", $"Flag Fog: {clear} fewer flag{(clear == 1 ? "" : "s")} this run");
             Plugin.Log.LogInfo($"[Trap] Flag Fog: {clear} flag tile(s) turned ordinary.");
+            ApLog.Info("items", $"Applied Flag Fog: {clear} flag tile(s) turned into ordinary tiles");
         }
 
-        private static string DisplayName(GroupTypeId id)
+        internal static string DisplayName(GroupTypeId id)
         {
             switch (id)
             {

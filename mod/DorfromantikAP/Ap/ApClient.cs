@@ -139,6 +139,7 @@ namespace DorfromantikAP.Ap
                     PendingLog.Enqueue(
                         $"EXCEPTION {e.GetType().Name}: {e.Message} @ " +
                         $"{(first.Length > 0 ? first[0].Trim() : "?")}");
+                    ApLog.Debug("error", $"First-chance exception in the client: {e.GetType().Name}: {e.Message}");
                 }
                 catch
                 {
@@ -254,6 +255,7 @@ namespace DorfromantikAP.Ap
             _failureLong = text;
             FailureUnreachable = unreachable;
             ConsecutiveFailures++;
+            ApLog.Warn("conn", (unreachable ? "Could not reach the server: " : "Server refused the login: ") + text);
             _failureSerial++;
         }
 
@@ -298,6 +300,7 @@ namespace DorfromantikAP.Ap
                 var uri = new Uri($"{scheme}://{host}:{port}");
 
                 PendingLog.Enqueue($"Using {uri}");
+                ApLog.Info("conn", $"Opening {scheme}://{host}:{port}");
                 _session = ArchipelagoSessionFactory.CreateSession(uri);
 
                 _session.Items.ItemReceived += HandleItemReceived;
@@ -342,6 +345,7 @@ namespace DorfromantikAP.Ap
                     var fault = (Exception)connectTask.Exception;
                     while (fault.InnerException != null) fault = fault.InnerException;
                     PendingLog.Enqueue($"Connect failed: {fault.GetType().Name}: {fault.Message}");
+                    ApLog.Error("error", $"Connect failed: {fault}");
                     FailUnreachable(host, port, null, report);
                     Cleanup();
                     return false;
@@ -403,11 +407,16 @@ namespace DorfromantikAP.Ap
                 }
 
                 PendingLog.Enqueue($"Connected to {host}:{port} as '{slot}' (seed {SeedName ?? "unknown"}).");
+
+                var slotNumber = "?";
+                try { slotNumber = _session.ConnectionInfo.Slot.ToString(); } catch { /* not essential */ }
+                ApLog.Info("conn", $"Connected to seed {SeedName ?? "unknown"} as {slot} (slot {slotNumber})");
                 return true;
             }
             catch (Exception e)
             {
                 PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message}");
+                ApLog.Error("error", $"Connection threw: {e}");
                 FailUnreachable(host, port, null, report);
                 Cleanup();
                 return false;
@@ -493,6 +502,7 @@ namespace DorfromantikAP.Ap
             if (exception == null)
             {
                 PendingLog.Enqueue($"Socket error: {message}");
+                ApLog.Error("error", $"Socket error: {message}");
                 return;
             }
 
@@ -508,6 +518,7 @@ namespace DorfromantikAP.Ap
 
             PendingLog.Enqueue(
                 $"Socket error: {message} | {deepest.GetType().FullName}: {deepest.Message}{frame}");
+            ApLog.Error("error", $"Socket error: {message} | {deepest}");
         }
 
         private static void HandleSocketClosed(string reason)
@@ -516,6 +527,10 @@ namespace DorfromantikAP.Ap
             IsConnected = false;
             if (wasUp) _droppedNotice = true;
             PendingLog.Enqueue($"Disconnected: {reason}");
+            if (wasUp)
+                ApLog.Warn("conn", $"Connection dropped: {(string.IsNullOrEmpty(reason) ? "no reason given" : reason)}");
+            else
+                ApLog.Debug("conn", $"Socket closed: {reason}");
         }
 
         // ------------------------------------------------------------------ main thread
@@ -528,6 +543,7 @@ namespace DorfromantikAP.Ap
             while (PendingLog.TryDequeue(out var line))
             {
                 Plugin.Log.LogInfo($"[AP] {line}");
+                ApLog.Debug("conn", line);
             }
 
             // A failure becomes a pop-up once per distinct failure, not once per retry.
@@ -572,6 +588,17 @@ namespace DorfromantikAP.Ap
 
                 Plugin.Log.LogInfo($"[AP] Received item: {name} (flags {(int)item.Flags}, {ApOverlay.ClassOf(item.Flags)})");
                 received = true;
+
+                try
+                {
+                    var sender = item.Player.Alias ?? item.Player.Name;
+                    var place = item.LocationName ?? "unknown location";
+                    ApLog.Info("items", $"Received {name} from {sender} ({place}) [{ApOverlay.ClassOf(item.Flags)}]");
+                }
+                catch (Exception e)
+                {
+                    ApLog.Info("items", $"Received {name} (sender not known: {e.Message})");
+                }
 
                 // The history replayed on connect is not news; anything after it is.
                 // Traps announce themselves instead (ApTraps).
@@ -631,6 +658,7 @@ namespace DorfromantikAP.Ap
 
                 _session.Locations.CompleteLocationChecks(ids.ToArray());
                 Plugin.Log.LogInfo($"[AP] Sent {ids.Count} location check(s).");
+                ApLog.Debug("checks", $"Sent {ids.Count} location check(s) to the server.");
             }
             catch (Exception e)
             {
@@ -665,6 +693,7 @@ namespace DorfromantikAP.Ap
                 };
                 _session.Socket.SendPacket(packet);
                 Plugin.Log.LogInfo("[AP] Goal reported.");
+                ApLog.Info("goal", "Goal sent to the server");
             }
             catch (Exception e)
             {

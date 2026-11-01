@@ -69,6 +69,8 @@ namespace DorfromantikAP.Ap
                 TilesPerPack = Math.Max(1, ReadInt(slotData, "tiles_per_pack", 5));
 
                 Ready = true;
+                ApLog.Info("items", $"Slot data read: {_terrainItemNames.Count} terrain item(s), " +
+                                    $"{_rewardItemNames.Count} reward item(s), {TilesPerPack} tiles per pack");
                 Plugin.Log.LogInfo(
                     $"[AP] Slot data applied: {_terrainItemNames.Count} terrain item(s), " +
                     $"{_rewardItemNames.Count} reward item(s), tilesPerPack={TilesPerPack}.");
@@ -87,36 +89,42 @@ namespace DorfromantikAP.Ap
             if (_terrainItemNames.TryGetValue(itemName, out var terrain))
             {
                 Terrain[terrain] = Terrain.TryGetValue(terrain, out var count) ? count + 1 : 1;
+                ApLog.Info("items", $"Applied {itemName}: +{TilesPerPack} {ApSlotConfig.NameOf(terrain)} tiles in the stack (total {TotalTiles()})");
                 return;
             }
 
             if (itemName == _questTileItem)
             {
                 QuestTiles++;
+                ApLog.Info("items", $"Applied {itemName}: +1 flag tile in the stack ({QuestTiles} flag tiles)");
                 return;
             }
 
             if (itemName == _tilePackItem)
             {
                 GenericTilePacks++;
+                ApLog.Info("items", $"Applied {itemName}: +{TilesPerPack} tiles in the stack (total {TotalTiles()})");
                 return;
             }
 
             if (itemName == _spareTileItem)
             {
                 SpareTiles++;
+                ApLog.Info("items", $"Applied {itemName}: +{SpareTileSize} tile in the stack (total {TotalTiles()})");
                 return;
             }
 
             if (itemName == _emptyPackItem)
             {
                 EmptyPacks++;
+                ApLog.Info("items", $"Applied {itemName}: adds no tiles");
                 return;
             }
 
             if (_rewardItemNames.TryGetValue(itemName, out var rewardId))
             {
                 if (Rewards.Add(rewardId)) ApRewards.Unlock(rewardId);
+                ApLog.Info("items", $"Applied {itemName}: unlocks the game reward {rewardId}");
                 return;
             }
 

@@ -26,6 +26,17 @@ namespace DorfromantikAP.Ap
 
         private static Dictionary<GroupTypeId, string> _display = new Dictionary<GroupTypeId, string>();
 
+        /// <summary>How many locations this seed has, from the same thresholds the checks are sent from.</summary>
+        internal static int TotalChecks =>
+            FlagChecks.Count + RunFlagChecks.Count + ScoreChecks.Count +
+            (TerrainFlagChecks.Count + TerrainRunFlagChecks.Count) * _display.Count;
+
+        /// <summary>The terrain's player-facing name: the seed's own display name when it sent one.</summary>
+        internal static string NameOf(GroupTypeId terrain)
+        {
+            return DisplayFor(terrain) ?? ApTraps.DisplayName(terrain);
+        }
+
         internal static string DisplayFor(GroupTypeId terrain)
         {
             return _display.TryGetValue(terrain, out var name) ? name : null;
@@ -55,6 +66,8 @@ namespace DorfromantikAP.Ap
                     }
                 }
 
+                ApLog.Info("config", $"Seed has {TotalChecks} locations. Goal: " +
+                    (GoalIsScore ? $"reach a score of {ScoreGoal} in one run" : $"close {FlagGoal} flags in one run"));
                 Plugin.Log.LogInfo(
                     $"[AP] Locations: {FlagChecks.Count} flag, {TerrainFlagChecks.Count} per terrain, " +
                     $"{RunFlagChecks.Count} per-run, {TerrainRunFlagChecks.Count} per-run per terrain, " +

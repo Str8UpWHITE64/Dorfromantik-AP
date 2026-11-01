@@ -294,6 +294,7 @@ namespace DorfromantikAP
             ApRuntime.ResetForNewSession();
             SetMode(true);
             Plugin.Log.LogInfo($"[Window] Connect pressed: {host}:{port} as '{slot}'.");
+            Ap.ApLog.Info("config", $"Connect pressed: server {host}:{port}, slot {slot}");
         }
 
         private static void Vanilla()
@@ -313,6 +314,7 @@ namespace DorfromantikAP
             SetMode(false);
             Dismiss();
             Plugin.Log.LogInfo("[Window] Vanilla chosen for this session.");
+            Ap.ApLog.Info("state", "Vanilla chosen: the randomizer is off for this session");
         }
 
         private const string RunInProgressText = "Return to the main menu to connect";

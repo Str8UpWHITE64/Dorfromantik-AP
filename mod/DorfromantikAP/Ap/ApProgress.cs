@@ -59,6 +59,9 @@ namespace DorfromantikAP.Ap
         private static bool _loaded;
         private static bool _goalReported;
 
+        /// <summary>Locations sent to the server so far this connection.</summary>
+        internal static int SentCount => Sent.Count;
+
         /// <summary>True once this slot's goal is reached and sent. Re-derived from the saved
         /// best score / best-run flags on every connect, so it survives reconnects and relaunches.</summary>
         internal static bool GoalComplete => _goalReported;
@@ -140,6 +143,8 @@ namespace DorfromantikAP.Ap
             Load();
             RunLog.Add(terrain);
 
+            ApLog.Info("state", $"Flag completed ({(terrain.HasValue ? ApSlotConfig.NameOf(terrain.Value) : "no terrain")}): " +
+                                $"{TotalFlags} in total, {RunLog.Count} this run");
             Plugin.Log.LogInfo(
                 $"[AP] Flag completed ({terrain?.ToString() ?? "no terrain"}). " +
                 $"Total {TotalFlags}, this run {RunLog.Count}, best run {BestRunFlags}." +
@@ -163,6 +168,7 @@ namespace DorfromantikAP.Ap
             var removed = RunLog.Count - questFulfilledCount;
             RunLog.RemoveRange(questFulfilledCount, removed);
 
+            ApLog.Info("state", $"Undo took back {removed} flag(s); {RunLog.Count} this run");
             Plugin.Log.LogInfo(
                 $"[AP] Undo detected: dropped {removed} flag(s). " +
                 $"Total {TotalFlags}, this run {RunLog.Count}.");
@@ -227,6 +233,7 @@ namespace DorfromantikAP.Ap
                 }
 
                 Plugin.Log.LogInfo($"[AP] Progress loaded: {Describe()}");
+                ApLog.Info("state", $"Progress loaded: {Describe(true)}");
             }
             catch (Exception e)
             {
@@ -284,13 +291,13 @@ namespace DorfromantikAP.Ap
             return totals;
         }
 
-        internal static string Describe()
+        internal static string Describe(bool readableNames = false)
         {
             var sb = new StringBuilder();
             foreach (var kv in TerrainTotals())
             {
                 if (sb.Length > 0) sb.Append(", ");
-                sb.Append($"{kv.Key} {kv.Value}");
+                sb.Append($"{(readableNames ? ApSlotConfig.NameOf(kv.Key) : kv.Key.ToString())} {kv.Value}");
             }
             return $"{TotalFlags} flags ({(sb.Length > 0 ? sb.ToString() : "none by terrain")}), " +
                    $"best score {BestScore}";
@@ -384,7 +391,11 @@ namespace DorfromantikAP.Ap
                     if (!Sent.Add(name)) continue;
 
                     var id = ApClient.LocationId(name);
-                    if (id.HasValue) ids.Add(id.Value);
+                    if (id.HasValue)
+                    {
+                        ids.Add(id.Value);
+                        ApLog.Info("checks", $"Checked {name}");
+                    }
                     else Plugin.Log.LogWarning($"[AP] No location id for '{name}'.");
                 }
 
@@ -422,6 +433,9 @@ namespace DorfromantikAP.Ap
 
             _goalReported = true;
             Plugin.Log.LogInfo("[AP] Goal reached!");
+            ApLog.Info("goal", ApSlotConfig.GoalIsScore
+                ? $"Goal complete: reached {BestScore} points (goal {ApSlotConfig.ScoreGoal})"
+                : $"Goal complete: closed {BestRunFlags} flags in one run (goal {ApSlotConfig.FlagGoal})");
             ApClient.ReportGoalReached();
         }
     }

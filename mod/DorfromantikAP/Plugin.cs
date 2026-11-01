@@ -39,6 +39,9 @@ namespace DorfromantikAP
         internal static ConfigEntry<float> ApConnectTimeout;
         internal static ConfigEntry<bool> ApTraceExceptions;
 
+        /// <summary>Adds DEBUG lines (raw packets, every queued message) to the AP log file.</summary>
+        internal static ConfigEntry<bool> DebugLog;
+
         /// <summary>The on-screen status line and item pop-ups.</summary>
         internal static ConfigEntry<bool> ShowOverlay;
 
@@ -82,6 +85,13 @@ namespace DorfromantikAP
             if (value == "ws" || value == "false") return false;
             return null;
         }
+        /// <summary>The scheme setting in words for the log: auto, ws or wss.</summary>
+        private static string SchemeText()
+        {
+            var forced = ForcedScheme();
+            return forced == null ? "auto" : forced.Value ? "wss" : "ws";
+        }
+
         private Harmony _harmony;
         private int _tickCount;
 
@@ -148,6 +158,11 @@ namespace DorfromantikAP
                 "them. Its receive loop is fire-and-forget, so a fault there is otherwise " +
                 "completely silent. Leave on unless the log is too noisy.");
 
+            DebugLog = _cfg.Bind(
+                "Troubleshooting", "DebugLog", false,
+                "Add detailed DEBUG lines to the AP log (BepInEx\\DorfromantikAP\\logs). " +
+                "The log is always written; this only adds the noisy lines.");
+
             DebugDumps = _cfg.Bind(
                 "Troubleshooting", "DebugDumps", false,
                 "Write the game's reward, quest and tuning tables - plus this mod's own " +
@@ -158,6 +173,20 @@ namespace DorfromantikAP
             _cfg.Save();   // writes any entry this version added to an older file
 
             Log.LogInfo($"{PluginName} v{PluginVersion} starting up.");
+
+            // The readable per-session log. It also copies this plugin's warnings and errors
+            // from the BepInEx log, stacks included.
+            BepInEx.Logging.Logger.Listeners.Add(new Ap.ApLog.ErrorMirror());
+            Ap.ApLog.Info("start", $"{PluginName} {PluginVersion} started. " +
+                                   $"Game {UnityEngine.Application.version}, " +
+                                   $"BepInEx {typeof(BaseUnityPlugin).Assembly.GetName().Version}, " +
+                                   $"apworld {PluginVersion} expected");
+            Ap.ApLog.Info("start", $"Writing this log to {Ap.ApLog.RelativePath}");
+            Ap.ApLog.Info("config", $"Server {ApHost.Value}:{ApPort.Value}, slot " +
+                                    $"{(string.IsNullOrEmpty(ApSlot.Value) ? "(not set)" : ApSlot.Value)}, " +
+                                    $"password {(string.IsNullOrEmpty(ApPassword.Value) ? "not set" : "set")}, " +
+                                    $"scheme {SchemeText()}, overlay {(ShowOverlay.Value ? "on" : "off")}, " +
+                                    $"debug log {(DebugLog.Value ? "on" : "off")}");
             // Every launch starts with the randomizer on. The connection window's Vanilla
             // button turns it off for the session only; nothing about it is saved.
             Log.LogWarning($"AP MODE ACTIVE - slot '{SaveIsolation.SlotFolder()}'. Saves are " +

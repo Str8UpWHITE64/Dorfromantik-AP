@@ -53,9 +53,14 @@ shuffles is on [the game page](apworld/dorfromantik/docs/en_Dorfromantik.md).
 
 ## Logs
 
-The BepInEx log is `BepInEx\LogOutput.log` in the game folder. It is overwritten each time
-the game starts, so copy it right after the problem. Send it with your bug report, along
-with your YAML and what you were doing.
+Each time the game starts, the mod writes a log of that session to
+`BepInEx\DorfromantikAP\logs\AP_<date>_<time>.log` in the game folder. It lists the connection,
+the items you receive and the checks you send, by name, with a status line every five
+minutes. The newest 10 are kept. Send the newest one with your bug report, along with your
+YAML and what you were doing.
+
+If the game crashed, also send `BepInEx\LogOutput.log`. BepInEx overwrites it on the next
+launch, so copy it right after the problem.
 
 ## Known issues
 

@@ -61,11 +61,42 @@ namespace DorfromantikAP.Ap
             EnsureConnected();
             Drain();
             ApOverlay.Tick();
+            LogStateIfDue();
 
             if (!ApClient.IsConnected) return;
 
             ApRewards.RetryPending();
         }
+
+        private const float StateEverySeconds = 300f;
+        private static float _nextState = -1f;
+        private static float _connectState = -1f;
+
+        /// <summary>
+        /// Writes a state line shortly after a connect (once the replayed item history has
+        /// been taken in) and then every five minutes. Rides the same per-frame pump as
+        /// everything else, because the plugin's own MonoBehaviour never ticks.
+        /// </summary>
+        private static void LogStateIfDue()
+        {
+            var now = UnityEngine.Time.unscaledTime;
+
+            if (_connectState > 0f && now >= _connectState)
+            {
+                _connectState = -1f;
+                _nextState = now + StateEverySeconds;
+                ApLog.Snapshot(StatePhase());
+                return;
+            }
+
+            if (_nextState < 0f) _nextState = now + StateEverySeconds;
+            if (now < _nextState) return;
+
+            _nextState = now + StateEverySeconds;
+            ApLog.Snapshot(StatePhase());
+        }
+
+        private static string StatePhase() => ApOverlay.LiveStack != null ? "in_game" : "menu";
 
         /// <summary>
         /// Applies a finished connect and everything queued since the last frame. Also
@@ -83,6 +114,9 @@ namespace DorfromantikAP.Ap
                 ApClient.JustConnected = false;
                 ApClient.ConnectedAt = UnityEngine.Time.unscaledTime;
                 ApClient.ItemIndex = 0;
+                // The server replays the received-item history just after login; the first
+                // state line waits until it has been taken in.
+                _connectState = ApClient.ConnectedAt + 3.5f;
                 ApplySlotData();
             }
 
@@ -123,6 +157,9 @@ namespace DorfromantikAP.Ap
             }
 
             Plugin.Log.LogInfo($"[AP] Connecting to {host}:{port} as '{slot}'...");
+            ApLog.Info("conn", ApClient.HadConnection
+                ? $"Reconnecting to {host}:{port} as {slot} (attempt after {ApClient.ConsecutiveFailures} failure(s))"
+                : $"Connecting to {host}:{port} as {slot}");
             ApClient.BeginConnect(host, port, slot, Plugin.ApPassword.Value, Plugin.ForcedScheme());
         }
 
@@ -172,6 +209,7 @@ namespace DorfromantikAP.Ap
 
             ApClient.VersionWarning = $"Mod v{mine} and apworld v{theirs} differ";
             Plugin.Log.LogWarning($"[AP] Version mismatch: mod v{mine}, apworld v{theirs}.");
+            ApLog.Warn("start", $"Mod {mine} and apworld {theirs} are different versions");
             ApOverlay.Push("error", ApClient.VersionWarning);
         }
 
@@ -200,6 +238,7 @@ namespace DorfromantikAP.Ap
         internal static void HandleInventoryChanged()
         {
             Plugin.Log.LogInfo($"[AP] Inventory: {ApInventory.Describe()}");
+            ApLog.Debug("items", $"Inventory: {ApInventory.Describe()}");
         }
     }
 }
