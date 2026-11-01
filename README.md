@@ -1,140 +1,78 @@
 # Dorfromantik Archipelago
 
 An [Archipelago](https://archipelago.gg) randomizer for
-[Dorfromantik](https://store.steampowered.com/app/1455840/Dorfromantik/).
+[Dorfromantik](https://store.steampowered.com/app/1455840/Dorfromantik/), the quiet
+tile-laying game.
 
-Dorfromantik is a quiet tile-laying game about building a landscape from a limited stack
-of hexagons. This randomizer turns that stack into your inventory. The vanilla ways of
-earning tiles mid-run are switched off, so **a run lasts exactly as many placements as
-Archipelago has given you** — and the terrain you may build with, which decides the flags
-you can even be offered, is unlocked piece by piece.
+Your stack of tiles becomes your Archipelago inventory. A run lasts exactly as many
+placements as you have been given, and the terrain you may build with is unlocked piece
+by piece. A run that ends short is not a dead seed, just the next attempt.
 
-The result leans into what the game already is: a score-attack roguelike you replay. A run
-that ends short is not a dead seed, just the next attempt.
+## What you need
 
-## Goals and options
+- Dorfromantik on Steam (Windows)
+- [Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases) 0.6.8 or newer
+- Two files from the [releases page](https://github.com/Str8UpWHITE64/Dorfromantik-AP/releases):
+  `Dorfromantik-AP-v<version>.zip` (the mod, with BepInEx 5 and the fix it needs already
+  inside) and `dorfromantik.apworld`
 
-Both goals are **single-run** achievements, so your last run is the one that matters:
+## Install
 
-- **Score** — reach a target score in one run.
-- **Flags** — complete a target number of flags in one run.
+1. In Steam, right-click Dorfromantik, then Manage, then Browse local files.
+2. Extract the whole `Dorfromantik-AP` zip into that folder, next to `Dorfromantik.exe`.
+   Overwrite if asked.
+3. Double-click `dorfromantik.apworld` to install it into Archipelago, or copy it to the
+   `custom_worlds` folder of your Archipelago install.
+4. Start the game once. A connection window opens over the main menu. If the game closes
+   at startup and there is no `BepInEx\LogOutput.log`, see
+   [Troubleshooting](docs/TROUBLESHOOTING.md).
 
-**Skill** decides how much you are given to get there, and it means the same thing on both:
-how much of what you are handed you actually convert. Every figure is measured from real
-play rather than guessed.
+## Play
 
-| Skill | Points per tile | Tiles to reach 5000 | Flags closed |
-|---|---|---|---|
-| easy | 25.0 | 200 | 70% |
-| medium | 27.8 | 180 | 78% |
-| hard | 30.3 | 165 | 87% |
-| pro | 33.3 | 150 | 95% |
+1. Make your YAML: in the Archipelago launcher, Generate Template Options, then edit
+   `Dorfromantik.yaml`. Set your slot name (for example `Player1`) and your goal. Every
+   option is explained in [docs/OPTIONS.md](docs/OPTIONS.md).
+2. Generate and host the multiworld, or join one that someone else hosts.
+3. Start Dorfromantik. In the connection window enter the server (for example
+   `localhost` and the port), your slot name exactly as in your YAML, and the password if
+   the room has one. Press **Connect**. The game never connects by itself.
+4. Start runs from **Your Games, New Game**, in Classic mode. Resume is disabled while the
+   randomizer is on.
 
-Everything else — deck length, flag tiles, how many checks exist — is **derived from your
-goal**. There is deliberately no option for pool size or check count: both would compete
-with the goal, and whichever number was larger would silently win, leaving seeds finishable
-long before their items arrived. `Tiles Per Pack` controls only how your tiles are parcelled
-out, not how many you get.
+Good to know:
 
-**Traps** (`Trap Percentage`, off by default) follow the same rule: they change the mix of
-filler, not the pool. That share of the filler (Spare Tiles and Empty Tile Packs) becomes Tile Drain, Terrain Lock or
-Flag Fog traps. The pool size and the check count stay the same and logic never counts them.
+- What you entered is saved to `BepInEx\config\DorfromantikAP.cfg`, so next time you only
+  press **Connect**.
+- **Play Vanilla** in the window turns the randomizer off for that session. The
+  **Archipelago** button at the top middle of the main menu opens and closes the window.
+- Randomizer runs use their own save folder and do not post to the leaderboard, set your
+  high score or unlock Steam achievements. Your vanilla saves are never touched.
 
-## Repository layout
+More in [the setup guide](apworld/dorfromantik/docs/setup_en.md). What the randomizer
+shuffles is on [the game page](apworld/dorfromantik/docs/en_Dorfromantik.md).
 
-| Path | What it is |
-|---|---|
-| `apworld/dorfromantik/` | The Archipelago world — items, locations, logic, options |
-| `mod/DorfromantikAP/` | The BepInEx 5 plugin that talks to the server |
-| `tools/make-release.ps1` | Builds the drop-in release zip and the apworld |
-| `tools/merge-apclient.ps1` | Rebuilds the vendored Archipelago client (see below) |
+## Logs
 
-## Playing
+The BepInEx log is `BepInEx\LogOutput.log` in the game folder. It is overwritten each time
+the game starts, so copy it right after the problem. Send it with your bug report, along
+with your YAML and what you were doing.
 
-See the [setup guide](apworld/dorfromantik/docs/setup_en.md) for the full walkthrough.
+## Known issues
 
-**To connect**, start the game: a connection window opens over the main menu. Fill in the
-host, port, slot name (and password, if the room has one) and press **Connect**. Once the
-connection works, what you entered is saved to `BepInEx\config\DorfromantikAP.cfg`, so next
-time the window is already filled in: press **Connect**. The game never connects by itself:
-it only connects when you press **Connect** (or Enter). You can also edit `Host`, `Port`, `Slot`,
-`Password` there (`UseTls` stays on `auto`, which picks ws or wss for you). The randomizer
-is on at every launch; **Play Vanilla** in the window switches it off for that session only,
-and the **Archipelago** button at the top middle of the menu opens and closes the window.
+- Resume is disabled in randomizer mode, because the main menu deals its backdrop game
+  before Archipelago answers. Use New Game.
 
-Randomizer runs don't post to the online leaderboard, set your local high score, or unlock
-Steam achievements; Vanilla play is unchanged.
+Others are on the [issues page](https://github.com/Str8UpWHITE64/Dorfromantik-AP/issues).
 
-One thing is worth repeating here, because it looks like a broken install rather than a
-missing step: **Dorfromantik ships a stripped `mscorlib.dll`, and BepInEx crashes the game
-at startup without a complete one — silently, with no log file at all.** The release
-download includes an `unstripped_corlib` folder and a `doorstop_config.ini` already
-pointing at it. If you assemble your own install instead, set this under `[UnityMono]`:
+## More
 
-```ini
-dll_search_path_override = unstripped_corlib
-```
+- [Options](docs/OPTIONS.md)
+- [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Building and contributing](docs/DEVELOPING.md)
+- [Changelog](CHANGELOG.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**Start runs from Your Games → New Game.** The Resume button is disabled while AP mode is
-on. Dorfromantik's main menu runs a live session as its backdrop, and that session is dealt
-before Archipelago answers — so resuming it would hand you an offline stand-in deck rather
-than your real inventory. New Game deals from your actual items.
-
-## Building
-
-**The plugin** needs a Dorfromantik install to reference the game assemblies against, and
-BepInEx 5.x (x64) already unpacked into it:
-
-```bash
-dotnet build mod/DorfromantikAP/DorfromantikAP.csproj -c Release
-```
-
-The build looks for the game in this order, and stops with a message naming the path it
-tried if none of them work:
-
-1. `-p:GameDir=...` on the command line
-2. `Directory.Build.local.props` next to `Directory.Build.props`
-3. a `DORFROMANTIK_DIR` environment variable
-4. the default Steam library
-
-For a checkout you will build more than once, option 2 is the least friction — it is
-gitignored, so it never follows you into a commit:
-
-```xml
-<Project>
-  <PropertyGroup>
-    <GameDir>D:\SteamLibrary\steamapps\common\Dorfromantik</GameDir>
-  </PropertyGroup>
-</Project>
-```
-
-A successful build deploys straight into `BepInEx/plugins/DorfromantikAP/`.
-
-**The world** is a plain directory — symlink or copy `apworld/dorfromantik` into your
-Archipelago checkout's `worlds/`, then:
-
-```bash
-python -m unittest worlds.dorfromantik.test.test_pool_sizing
-```
-
-## The Archipelago client is vendored, and not the stock package
-
-`mod/DorfromantikAP/lib/` holds a **net40** build of `Archipelago.MultiClient.Net` with
-Newtonsoft.Json merged into it. Both details are load-bearing, and both fail *silently* if
-you swap in the stock NuGet package — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-for the full explanation. `tools/merge-apclient.ps1` reproduces the merged assembly when
-the client is upgraded.
-
-## Contributing
-
-Forks and pull requests are welcome. The tuning constants in `apworld/dorfromantik/data.py`
-come from measured play rather than intuition, and each carries the measurement it came
-from — if you change one, please say what you measured.
-
-## License
-
-[MIT](LICENSE). Third-party components are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the [MIT licence](LICENSE).
 
 Dorfromantik is a trademark of Toukana Interactive. This project is unaffiliated with and
 unendorsed by Toukana Interactive, and contains none of the game's code or data.
