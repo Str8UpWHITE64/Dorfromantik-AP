@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1
+## 1.0.0
 
 - The game connects only when Connect (or Enter) is pressed in the connection window.
   The `AutoConnect` setting is gone, and an old line for it in the config file is ignored.
@@ -10,6 +10,11 @@
 - Leftover filler is a one-tile Spare Tile, and half of it is an Empty Tile Pack.
 - Pop-ups colour item names by item class.
 - Release builds no longer record local paths.
+- Each session writes its own readable log to `BepInEx\DorfromantikAP\logs`, with state snapshots,
+  so a bug report needs only the newest `AP_*.log`. The `DebugLog` setting adds more detail.
+- Fixed: starting items could be lost if they arrived before the seed's settings were applied,
+  leaving an empty tile stack for the whole session.
+- Fixed: retrying a server that could not be reached could throw an error after the timeout.
 
 ## 0.1.0
 

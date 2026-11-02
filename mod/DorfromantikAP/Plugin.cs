@@ -21,7 +21,7 @@ namespace DorfromantikAP
     {
         public const string PluginGuid = "io.github.dorfromantik.archipelago";
         public const string PluginName = "Dorfromantik Archipelago";
-        public const string PluginVersion = "0.1.1";
+        public const string PluginVersion = "1.0.0";
 
         internal static ManualLogSource Log;
 
