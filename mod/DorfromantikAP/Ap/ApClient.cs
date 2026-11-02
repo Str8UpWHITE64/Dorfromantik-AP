@@ -301,18 +301,22 @@ namespace DorfromantikAP.Ap
 
                 PendingLog.Enqueue($"Using {uri}");
                 ApLog.Info("conn", $"Opening {scheme}://{host}:{port}");
-                _session = ArchipelagoSessionFactory.CreateSession(uri);
+                // Work on a local reference: Disconnect() (the connection window, on the
+                // main thread) nulls the shared _session while this thread is still parked
+                // in a 30 s wait, and the timeout report below then dereferenced null.
+                var session = ArchipelagoSessionFactory.CreateSession(uri);
+                _session = session;
 
-                _session.Items.ItemReceived += HandleItemReceived;
-                _session.MessageLog.OnMessageReceived += HandleMessage;
-                _session.Socket.ErrorReceived += HandleSocketError;
-                _session.Socket.SocketClosed += HandleSocketClosed;
+                session.Items.ItemReceived += HandleItemReceived;
+                session.MessageLog.OnMessageReceived += HandleMessage;
+                session.Socket.ErrorReceived += HandleSocketError;
+                session.Socket.SocketClosed += HandleSocketClosed;
 
                 // Raw packet tracing. If ConnectAsync hangs waiting for RoomInfo with no
                 // error raised, the question is whether the receive loop is reading and
                 // deserialising at all - this answers it directly rather than by inference.
-                _session.Socket.SocketOpened += () => PendingLog.Enqueue("socket opened");
-                _session.Socket.PacketReceived += packet =>
+                session.Socket.SocketOpened += () => PendingLog.Enqueue("socket opened");
+                session.Socket.PacketReceived += packet =>
                     PendingLog.Enqueue($"packet in: {packet?.GetType().Name ?? "<null>"}");
 
                 // Deliberately NOT TryConnectAndLogin: that helper allows only 4 seconds
@@ -328,13 +332,13 @@ namespace DorfromantikAP.Ap
                 // waits for the server's RoomInfo, which LoginAsync requires - calling
                 // login before it arrives fails instantly with "You are not connected".
                 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-                var connectTask = _session.ConnectAsync();
+                var connectTask = session.ConnectAsync();
 
                 if (!connectTask.Wait(timeout))
                 {
                     PendingLog.Enqueue(
                         $"No RoomInfo within {timeout.TotalSeconds:0}s (socket state: " +
-                        $"{(_session.Socket.Connected ? "connected" : "disconnected")}).");
+                        $"{(session.Socket.Connected ? "connected" : "disconnected")}).");
                     FailUnreachable(host, port, "no answer in time", report);
                     Cleanup();
                     return false;
@@ -355,7 +359,7 @@ namespace DorfromantikAP.Ap
                 PendingLog.Enqueue($"Connected and RoomInfo received in {stopwatch.ElapsedMilliseconds} ms.");
 
                 stopwatch.Restart();
-                var loginTask = _session.LoginAsync(
+                var loginTask = session.LoginAsync(
                     GameName,
                     slot,
                     ItemsHandlingFlags.AllItems,
@@ -399,7 +403,7 @@ namespace DorfromantikAP.Ap
 
                 try
                 {
-                    SeedName = _session.RoomState?.Seed;
+                    SeedName = session.RoomState?.Seed;
                 }
                 catch
                 {
@@ -409,13 +413,13 @@ namespace DorfromantikAP.Ap
                 PendingLog.Enqueue($"Connected to {host}:{port} as '{slot}' (seed {SeedName ?? "unknown"}).");
 
                 var slotNumber = "?";
-                try { slotNumber = _session.ConnectionInfo.Slot.ToString(); } catch { /* not essential */ }
+                try { slotNumber = session.ConnectionInfo.Slot.ToString(); } catch { /* not essential */ }
                 ApLog.Info("conn", $"Connected to seed {SeedName ?? "unknown"} as {slot} (slot {slotNumber})");
                 return true;
             }
             catch (Exception e)
             {
-                PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message}");
+                PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message} @ {e.StackTrace?.Split((char)10)[0].Trim()}");
                 ApLog.Error("error", $"Connection threw: {e}");
                 FailUnreachable(host, port, null, report);
                 Cleanup();
