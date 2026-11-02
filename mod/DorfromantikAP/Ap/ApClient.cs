@@ -577,8 +577,11 @@ namespace DorfromantikAP.Ap
                 ApOverlay.Push(toast.Kind, toast.Text, toast.Item, toast.Class);
             }
 
+            // The item history arrives during login, before JustConnected is set. Leave it
+            // queued until ApRuntime.Drain has applied the slot data: drained earlier, it
+            // is counted in ItemIndex and then wiped by ApInventory.ApplySlotData's Reset.
             var received = false;
-            while (PendingItems.TryDequeue(out var item))
+            while (!IsConnecting && !JustConnected && PendingItems.TryDequeue(out var item))
             {
                 string name;
                 try
