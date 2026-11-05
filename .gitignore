@@ -35,6 +35,5 @@ Directory.Build.local.props
 .venv/
 __pycache__/
 
-# Other projects' license texts, downloaded at release time. Only the release zip needs
-# them - see licenses/README.md for what to fetch and from where.
-licenses/*.txt
+# Output of tools/build_release.py: the zip, the apworld, the notes and the checksums.
+release/

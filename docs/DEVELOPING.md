@@ -6,7 +6,7 @@
 |---|---|
 | `apworld/dorfromantik/` | The Archipelago world: items, locations, logic, options |
 | `mod/DorfromantikAP/` | The BepInEx 5 plugin that talks to the server |
-| `tools/make-release.ps1` | Builds the drop-in release zip and the apworld |
+| `tools/build_release.py` | Builds, checks and packs the whole release (zip, apworld, notes, checksums) |
 | `tools/merge-apclient.ps1` | Rebuilds the vendored Archipelago client |
 
 ## Building the plugin
@@ -50,13 +50,46 @@ python -m unittest worlds.dorfromantik.test.test_pool_sizing
 
 ## Making a release
 
-`tools/make-release.ps1` needs a Release build of the plugin, a populated `licenses/`
-folder, and a game folder holding the BepInEx version the script expects. It writes
-`Dorfromantik-AP-v<version>.zip` and `dorfromantik.apworld` into `release/`.
+Commit everything first, then run one command (Python 3, nothing to install):
 
-The zip holds BepInEx, `winhttp.dll`, `doorstop_config.ini`, `unstripped_corlib`, the
-plugin, the licences and a `README-INSTALL.txt`. The script refuses to pack if the doorstop
-override is missing, because that failure is a silent crash with no log.
+```bash
+python tools/build_release.py
+```
+
+On a machine where the game is not in the default Steam folder, add `--game-dir <path>`
+(or set `DORFROMANTIK_DIR`). The game folder is only read, never written.
+
+The script builds from the last commit only (it exports `HEAD` with `git archive`) and
+refuses to run on a dirty tree. It then:
+
+- checks that `archipelago.json`, the csproj `<Version>` and Plugin.cs `PluginVersion` agree;
+- builds the Release plugin, so there is no separate `dotnet build` step;
+- packs `Dorfromantik-AP-v<version>.zip` (BepInEx, `winhttp.dll`, `doorstop_config.ini`,
+  `unstripped_corlib`, the plugin, the licences, `README-INSTALL.txt`) and `dorfromantik.apworld`;
+- refuses to pack if the BepInEx version is wrong or the doorstop override is missing;
+- scans the zip and fails on harness or devctl files, `.cfg`, `.pdb` or `.yaml` files, local
+  paths inside any file, or any difference from the file list in `tools/release-files.txt`
+  (update that list deliberately when the bundle changes);
+- writes `release-notes-<version>.md` from the `## <version>` section of `CHANGELOG.md`,
+  so the changelog needs that section before you release;
+- writes `SHA256SUMS.txt` and prints the sums.
+
+Everything lands in `release/<version>/`, which is gitignored, so it can never be committed
+or pushed. The build is reproducible: the same commit built on two machines gives the same
+sha256 sums (the script prints them and writes `SHA256SUMS.txt`).
+
+### Releasing from the main PC
+
+The release files are not synced between machines. Build them where you publish:
+
+1. `git pull` the working branch from Gitea, so `HEAD` is the commit that was tested.
+2. Run the command above. If the sums differ from those on the card for the same commit,
+   stop and find out why before publishing.
+3. Run the three commands the script prints at the end: `git tag`, `git push`, and
+   `gh release create` with the zip, the apworld and the notes file.
+
+The script never tags, pushes or publishes. At the end it prints the commands for that:
+`git tag`, `git push`, and `gh release create` with the zip, the apworld and the notes.
 
 ## The Archipelago client is vendored, and not the stock package
 

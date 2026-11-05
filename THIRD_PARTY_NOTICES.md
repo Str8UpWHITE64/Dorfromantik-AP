@@ -6,7 +6,7 @@ contain the same things:
 - **In this repository** — the three assemblies under `mod/DorfromantikAP/lib/`, all MIT.
 - **Additionally in the release zip** — BepInEx, Unity Doorstop, and the Mono class
   libraries. Full license texts for everything ship in the zip's `licenses/` folder;
-  `tools/make-release.ps1` refuses to build without them.
+  `tools/build_release.py` refuses to build without them (they are committed in `licenses/`).
 
 The Dorfromantik game itself is not redistributed in any form, and neither is any data
 extracted from it.
