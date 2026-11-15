@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: reward unlocks (Windmill, Boat, biomes) from one multiworld stayed unlocked after connecting
+  to another seed or slot, and after Play Vanilla.
+
 ## 1.0.0
 
 - The game connects only when Connect (or Enter) is pressed in the connection window.

@@ -57,6 +57,9 @@ namespace DorfromantikAP.Ap
         {
             Reset();
 
+            // Unlocks from a different seed or slot must not carry over into this one.
+            ApRewards.OnConnected(ApClient.SeedName, Plugin.ApSlot.Value);
+
             try
             {
                 _terrainItemNames = ReadTerrainMap(slotData, "terrain_items");

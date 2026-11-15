@@ -352,6 +352,10 @@ namespace DorfromantikAP
                 {
                     ApClient.Disconnect();
                     SaveIsolation.ClearSeed();
+
+                    // Vanilla play must not keep the multiworld's reward unlocks, or the
+                    // next vanilla reward save writes them into the real profile.
+                    ApRewards.RestoreAll();
                 }
                 else
                 {
