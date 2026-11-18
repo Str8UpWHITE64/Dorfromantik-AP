@@ -8,6 +8,8 @@
   ordinary game's autosave, so it was no longer offered as Resume or listed in Your Games.
 - Fixed: "flags in one run" checks were lost after loading a saved run, and were never sent
   for a run that ended while the connection was down.
+- Fixed: a connect attempt that timed out could still log in later and deliver items and traps
+  a second time, and right after connecting the previous seed's save folder could be picked.
 
 ## 1.0.0
 

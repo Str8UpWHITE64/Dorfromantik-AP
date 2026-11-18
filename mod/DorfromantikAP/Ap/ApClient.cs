@@ -25,8 +25,21 @@ namespace DorfromantikAP.Ap
     {
         internal const string GameName = "Dorfromantik";
 
-        private static ArchipelagoSession _session;
-        private static readonly ConcurrentQueue<ItemInfo> PendingItems = new ConcurrentQueue<ItemInfo>();
+        /// <summary>
+        /// The session in use. Null after a failed attempt or a disconnect. Written by the
+        /// connect thread and the main thread, read by the library's threads as well.
+        /// </summary>
+        private static volatile ArchipelagoSession _session;
+
+        /// <summary>A received item, with the session that delivered it.</summary>
+        private struct QueuedItem
+        {
+            internal readonly ArchipelagoSession Session;
+            internal readonly ItemInfo Item;
+            internal QueuedItem(ArchipelagoSession session, ItemInfo item) { Session = session; Item = item; }
+        }
+
+        private static readonly ConcurrentQueue<QueuedItem> PendingItems = new ConcurrentQueue<QueuedItem>();
         private static readonly ConcurrentQueue<string> PendingLog = new ConcurrentQueue<string>();
 
         internal struct Toast
@@ -290,6 +303,7 @@ namespace DorfromantikAP.Ap
         {
             if (IsConnected) return true;
 
+            ArchipelagoSession session = null;
             try
             {
                 // Build the URI explicitly rather than using the (host, port) overload.
@@ -304,18 +318,31 @@ namespace DorfromantikAP.Ap
                 // Work on a local reference: Disconnect() (the connection window, on the
                 // main thread) nulls the shared _session while this thread is still parked
                 // in a 30 s wait, and the timeout report below then dereferenced null.
-                var session = ArchipelagoSessionFactory.CreateSession(uri);
+                session = ArchipelagoSessionFactory.CreateSession(uri);
                 _session = session;
 
-                session.Items.ItemReceived += HandleItemReceived;
-                session.MessageLog.OnMessageReceived += HandleMessage;
+                // Every handler is told which session raised the event. A session this
+                // code gave up on can still open, log in and receive the item history
+                // afterwards (the library gives a login only 4 seconds before it reports
+                // a timeout, and a busy server can answer later than that). Its events
+                // must not reach the queues or the flags the next session uses.
+                var mine = session;
+                session.Items.ItemReceived += helper => HandleItemReceived(mine, helper);
+                session.MessageLog.OnMessageReceived += message => HandleMessage(mine, message);
                 session.Socket.ErrorReceived += HandleSocketError;
-                session.Socket.SocketClosed += HandleSocketClosed;
+                session.Socket.SocketClosed += reason => HandleSocketClosed(mine, reason);
 
                 // Raw packet tracing. If ConnectAsync hangs waiting for RoomInfo with no
                 // error raised, the question is whether the receive loop is reading and
                 // deserialising at all - this answers it directly rather than by inference.
-                session.Socket.SocketOpened += () => PendingLog.Enqueue("socket opened");
+                session.Socket.SocketOpened += () =>
+                {
+                    PendingLog.Enqueue("socket opened");
+
+                    // A socket that only opens after its attempt was given up could not
+                    // be closed at that point, so close it now.
+                    if (!IsCurrent(mine)) CloseSocket(mine);
+                };
                 session.Socket.PacketReceived += packet =>
                     PendingLog.Enqueue($"packet in: {packet?.GetType().Name ?? "<null>"}");
 
@@ -340,7 +367,7 @@ namespace DorfromantikAP.Ap
                         $"No RoomInfo within {timeout.TotalSeconds:0}s (socket state: " +
                         $"{(session.Socket.Connected ? "connected" : "disconnected")}).");
                     FailUnreachable(host, port, "no answer in time", report);
-                    Cleanup();
+                    Abandon(session);
                     return false;
                 }
 
@@ -351,7 +378,7 @@ namespace DorfromantikAP.Ap
                     PendingLog.Enqueue($"Connect failed: {fault.GetType().Name}: {fault.Message}");
                     ApLog.Error("error", $"Connect failed: {fault}");
                     FailUnreachable(host, port, null, report);
-                    Cleanup();
+                    Abandon(session);
                     return false;
                 }
 
@@ -372,7 +399,7 @@ namespace DorfromantikAP.Ap
                 {
                     PendingLog.Enqueue($"Login did not finish within {timeout.TotalSeconds:0}s.");
                     FailUnreachable(host, port, "login timed out", true);
-                    Cleanup();
+                    Abandon(session);
                     return false;
                 }
 
@@ -385,7 +412,17 @@ namespace DorfromantikAP.Ap
                     var reasons = failure != null ? string.Join("; ", failure.Errors) : "unknown";
                     PendingLog.Enqueue($"Login failed: {reasons}");
                     FailLogin(failure, slot);
-                    Cleanup();
+                    Abandon(session);
+                    return false;
+                }
+
+                // Disconnect() (main thread) may have dropped this session while the login
+                // was in flight. Reporting it as connected would leave a live connection
+                // that nothing owns and nothing can close.
+                if (!IsCurrent(session))
+                {
+                    PendingLog.Enqueue("Login finished after the connection was dropped; closing it.");
+                    CloseSocket(session);
                     return false;
                 }
 
@@ -393,14 +430,11 @@ namespace DorfromantikAP.Ap
                     ? new Dictionary<string, object>(success.SlotData)
                     : new Dictionary<string, object>();
 
-                FailureShort = null;
-                _failureLong = null;
-                FailureUnreachable = false;
-                ConsecutiveFailures = 0;
-                HadConnection = true;
-                IsConnected = true;
-                JustConnected = true;
-
+                // The seed must be in place before JustConnected is raised: the main thread
+                // picks the seed's save folder the moment it sees the flag, and with the
+                // old order a frame landing in between used the previous connection's seed.
+                // JustConnected is volatile, so everything written before it is visible to
+                // the main thread once it reads the flag as true.
                 try
                 {
                     SeedName = session.RoomState?.Seed;
@@ -409,6 +443,14 @@ namespace DorfromantikAP.Ap
                 {
                     SeedName = null;
                 }
+
+                FailureShort = null;
+                _failureLong = null;
+                FailureUnreachable = false;
+                ConsecutiveFailures = 0;
+                HadConnection = true;
+                IsConnected = true;
+                JustConnected = true;
 
                 PendingLog.Enqueue($"Connected to {host}:{port} as '{slot}' (seed {SeedName ?? "unknown"}).");
 
@@ -422,7 +464,7 @@ namespace DorfromantikAP.Ap
                 PendingLog.Enqueue($"Connection threw: {e.GetType().Name}: {e.Message} @ {e.StackTrace?.Split((char)10)[0].Trim()}");
                 ApLog.Error("error", $"Connection threw: {e}");
                 FailUnreachable(host, port, null, report);
-                Cleanup();
+                Abandon(session);
                 return false;
             }
         }
@@ -450,15 +492,62 @@ namespace DorfromantikAP.Ap
             _session = null;
         }
 
+        private static bool IsCurrent(ArchipelagoSession session)
+        {
+            return session != null && ReferenceEquals(_session, session);
+        }
+
+        /// <summary>
+        /// Gives up on a session after a failed attempt: clears the shared state if the
+        /// session still owns it, and closes its socket. Without the close, a login the
+        /// server completes late leaves a second live connection to the same slot.
+        /// </summary>
+        private static void Abandon(ArchipelagoSession session)
+        {
+            if (session == null || IsCurrent(session)) Cleanup();
+            CloseSocket(session);
+        }
+
+        /// <summary>
+        /// Closes a session's socket from a pool thread. The library checks the socket with
+        /// a ping before closing, which can wait several seconds; that must not hold up
+        /// the socket's own event thread or the connect thread.
+        /// </summary>
+        private static void CloseSocket(ArchipelagoSession session)
+        {
+            if (session == null) return;
+
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    session.Socket?.DisconnectAsync();
+                }
+                catch (Exception e)
+                {
+                    PendingLog.Enqueue($"Closing an abandoned connection threw: {e.Message}");
+                }
+            });
+        }
+
         // ------------------------------------------------------------ background thread
 
-        private static void HandleItemReceived(ReceivedItemsHelper helper)
+        private static void HandleItemReceived(ArchipelagoSession session, ReceivedItemsHelper helper)
         {
+            // Items on an abandoned session mean it logged in after all. The current
+            // session replays the same history, so taking these would grant everything
+            // twice. Close it instead.
+            if (!IsCurrent(session))
+            {
+                CloseSocket(session);
+                return;
+            }
+
             try
             {
                 while (helper.Any())
                 {
-                    PendingItems.Enqueue(helper.DequeueItem());
+                    PendingItems.Enqueue(new QueuedItem(session, helper.DequeueItem()));
                 }
             }
             catch (Exception e)
@@ -467,8 +556,10 @@ namespace DorfromantikAP.Ap
             }
         }
 
-        private static void HandleMessage(LogMessage message)
+        private static void HandleMessage(ArchipelagoSession session, LogMessage message)
         {
+            if (!IsCurrent(session)) return;
+
             PendingLog.Enqueue(message.ToString());
 
             // Live item traffic becomes an on-screen pop-up. Only this player's side of it:
@@ -525,8 +616,16 @@ namespace DorfromantikAP.Ap
             ApLog.Error("error", $"Socket error: {message} | {deepest}");
         }
 
-        private static void HandleSocketClosed(string reason)
+        private static void HandleSocketClosed(ArchipelagoSession session, string reason)
         {
+            // An abandoned session closing says nothing about the one in use, so it must
+            // not mark that one as dropped.
+            if (!IsCurrent(session))
+            {
+                PendingLog.Enqueue($"An abandoned connection closed: {reason}");
+                return;
+            }
+
             var wasUp = IsConnected;
             IsConnected = false;
             if (wasUp) _droppedNotice = true;
@@ -581,8 +680,13 @@ namespace DorfromantikAP.Ap
             // queued until ApRuntime.Drain has applied the slot data: drained earlier, it
             // is counted in ItemIndex and then wiped by ApInventory.ApplySlotData's Reset.
             var received = false;
-            while (!IsConnecting && !JustConnected && PendingItems.TryDequeue(out var item))
+            while (!IsConnecting && !JustConnected && PendingItems.TryDequeue(out var queued))
             {
+                // Items still queued from a session that has since been replaced or
+                // dropped are skipped: the session in use replays the whole history.
+                if (!ReferenceEquals(queued.Session, _session)) continue;
+
+                var item = queued.Item;
                 string name;
                 try
                 {
@@ -658,6 +762,11 @@ namespace DorfromantikAP.Ap
         {
             if (!IsConnected || _session == null) return;
 
+            // Between a login finishing and the main thread applying it (ApRuntime.Drain),
+            // the counters still belong to the previous connection, which may be another
+            // seed. Nothing is lost by waiting: applying the connect re-sends every check.
+            if (JustConnected) return;
+
             try
             {
                 var ids = new List<long>(locationIds);
@@ -690,7 +799,7 @@ namespace DorfromantikAP.Ap
 
         internal static void ReportGoalReached()
         {
-            if (!IsConnected || _session == null) return;
+            if (!IsConnected || _session == null || JustConnected) return;
 
             try
             {
