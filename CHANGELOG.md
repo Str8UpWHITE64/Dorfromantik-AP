@@ -10,6 +10,8 @@
   for a run that ended while the connection was down.
 - Fixed: a connect attempt that timed out could still log in later and deliver items and traps
   a second time, and right after connecting the previous seed's save folder could be picked.
+- Fixed: after Play Vanilla, switching back, or the seed arriving, the game kept the reward and
+  challenge profile it had loaded at launch and wrote it over the profile for the new mode.
 
 ## 1.0.0
 

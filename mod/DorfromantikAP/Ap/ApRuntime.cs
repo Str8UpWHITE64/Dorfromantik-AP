@@ -172,6 +172,7 @@ namespace DorfromantikAP.Ap
                 // the previous seed's counters and immediately send checks the player
                 // never earned here.
                 SaveIsolation.SetSeed(ApClient.SeedName);
+                ProfileReload.Sync("seed known");
 
                 CheckVersion(ApClient.SlotData);
 

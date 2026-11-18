@@ -215,6 +215,7 @@ namespace DorfromantikAP
             PatchOrWarn(typeof(QuestDumper.Trigger));
             PatchOrWarn(typeof(ConfigDumper.Trigger));
             PatchOrWarn(typeof(SaveIsolation));
+            PatchOrWarn(typeof(ProfileReload));
             PatchOrWarn(typeof(ResumeGuard));
             PatchOrWarn(typeof(TileEconomyPatches));
             PatchOrWarn(typeof(RunSummary));

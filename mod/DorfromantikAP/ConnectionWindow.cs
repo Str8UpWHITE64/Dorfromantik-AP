@@ -320,7 +320,7 @@ namespace DorfromantikAP
         private const string RunInProgressText = "Return to the main menu to connect";
 
         /// <summary>True when the live run has tiles placed and is not over.</summary>
-        private static bool RunInProgress()
+        internal static bool RunInProgress()
         {
             try
             {
@@ -364,6 +364,7 @@ namespace DorfromantikAP
                     ApDeck.CurrentRunIsOffline = true;
                 }
 
+                ProfileReload.Sync(on ? "randomizer on" : "vanilla");
                 SaveIsolation.RefreshSaveList();
             }
             catch (Exception e)
