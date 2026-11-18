@@ -4,6 +4,8 @@
 
 - Fixed: reward unlocks (Windmill, Boat, biomes) from one multiworld stayed unlocked after connecting
   to another seed or slot, and after Play Vanilla.
+- Fixed: saving by hand in a randomizer run, or loading a randomizer save, could hide the
+  ordinary game's autosave, so it was no longer offered as Resume or listed in Your Games.
 
 ## 1.0.0
 

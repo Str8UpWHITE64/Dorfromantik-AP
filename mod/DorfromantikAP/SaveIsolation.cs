@@ -27,8 +27,10 @@ namespace DorfromantikAP
     /// Code that calls UnityEngine.Application.persistentDataPath directly (crash handler,
     /// render/CSV debug dumps) is intentionally unaffected — none of it is save data.
     ///
-    /// LIMITATION: PlayerPrefs are NOT isolated. Highscores, LastPlayedGameMode and
-    /// CustomModeConfigString still live in the shared registry keys.
+    /// LIMITATION: PlayerPrefs are NOT isolated, with one exception. Highscores,
+    /// LastPlayedGameMode and CustomModeConfigString still live in the shared registry
+    /// keys. The exception is each mode's "active save" key, which names the save the
+    /// menu resumes: see RedirectActiveSaveKey.
     /// </summary>
     [HarmonyPatch]
     internal static class SaveIsolation
@@ -65,6 +67,79 @@ namespace DorfromantikAP
                 // Never let an isolation bug produce a broken path.
                 Plugin.Log.LogError($"[SaveIso] redirect failed, using original root: {e}");
             }
+        }
+
+        /// <summary>
+        /// Gives the randomizer its own copy of each mode's "active save" key
+        /// (GameMode.playerPrefsActiveGame), one per slot and seed.
+        ///
+        /// The key holds the file name of the save a mode resumes. The game writes it when
+        /// the player saves by hand or loads a game from Your Games, and LoadAllSaveFiles
+        /// only treats the autosave file as the mode's autosave while the key is unset or
+        /// names that file. Sharing the key meant a manual save in a randomizer run left
+        /// it naming a file that only exists in the Archipelago folder. Back in the
+        /// ordinary game the autosave then matched nothing: no Resume, and not listed in
+        /// Your Games either. The same happened in the other direction.
+        ///
+        /// Every read, write and delete of the key goes through PlayerPrefsAccessor, so
+        /// renaming the key here covers them all. The ordinary key is never touched while
+        /// the randomizer is on, and no save file is moved or deleted.
+        /// </summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(PlayerPrefsAccessor), nameof(PlayerPrefsAccessor.GetString))]
+        private static void GetString_Prefix(ref string key) => RedirectActiveSaveKey(ref key);
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(PlayerPrefsAccessor), nameof(PlayerPrefsAccessor.SetString))]
+        private static void SetString_Prefix(ref string key) => RedirectActiveSaveKey(ref key);
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(PlayerPrefsAccessor), nameof(PlayerPrefsAccessor.DeleteKey))]
+        private static void DeleteKey_Prefix(ref string key) => RedirectActiveSaveKey(ref key);
+
+        private static void RedirectActiveSaveKey(ref string key)
+        {
+            if (!ApMode.On) return;
+
+            try
+            {
+                if (!IsActiveSaveKey(key)) return;
+
+                // SlotFolder can contain a slash (the pending folder); keep the key flat.
+                key = key + "_AP_" + SlotFolder().Replace('/', '_');
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[SaveIso] active-save key not redirected: {e}");
+            }
+        }
+
+        /// <summary>True when the key is some game mode's "active save" key.</summary>
+        private static bool IsActiveSaveKey(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+
+            // Setup gives every game mode a bucket here before anything reads the key.
+            var modes = Manager?.loadedSaveGames;
+            if (modes == null) return false;
+
+            foreach (var mode in modes.Keys)
+            {
+                if (mode != null && mode.playerPrefsActiveGame == key) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Captures the manager before the first save scan reads the active-save keys, so
+        /// that very first read is already redirected.
+        /// </summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(SaveFileManager), "LoadAllSaveFiles")]
+        private static void LoadAllSaveFiles_Prefix(SaveFileManager __instance)
+        {
+            Manager = __instance;
         }
 
         /// <summary>
