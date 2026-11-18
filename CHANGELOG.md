@@ -6,6 +6,8 @@
   to another seed or slot, and after Play Vanilla.
 - Fixed: saving by hand in a randomizer run, or loading a randomizer save, could hide the
   ordinary game's autosave, so it was no longer offered as Resume or listed in Your Games.
+- Fixed: "flags in one run" checks were lost after loading a saved run, and were never sent
+  for a run that ended while the connection was down.
 
 ## 1.0.0
 

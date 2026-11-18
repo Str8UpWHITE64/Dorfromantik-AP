@@ -47,6 +47,35 @@ namespace DorfromantikAP.Ap
         }
 
         /// <summary>
+        /// The game calls this once when a scene starts, with nothing, and again a frame
+        /// or more later with the save when it is loading one. The stack is built in
+        /// between, so the second call is the only sign that this run is a loaded one and
+        /// that the game's fulfilment counter now starts above zero.
+        ///
+        /// Both calls also take the new scene's RewardSystem. Until the first score of a
+        /// run, Current would otherwise still be the previous scene's, and the undo poll
+        /// would compare this run against the old run's counter.
+        /// </summary>
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(RewardSystem), nameof(RewardSystem.ResetLevelAndScore))]
+        private static void RewardSystem_ResetLevelAndScore(RewardSystem __instance, SaveGameData_003 loadedData)
+        {
+            if (!ApMode.On) return;
+
+            Current = __instance;
+            if (loadedData == null) return;
+
+            try
+            {
+                ApProgress.OnRunResumed(__instance.QuestFulfilledCount);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"[AP] Picking up a loaded run threw: {e}");
+            }
+        }
+
+        /// <summary>
         /// Watches the game's own fulfilment counter for a drop, which is what an undo
         /// looks like. There is no event for it - UndoTracker restores RewardSystem's
         /// stats wholesale - so it has to be observed rather than hooked.

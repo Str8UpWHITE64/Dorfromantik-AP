@@ -23,6 +23,11 @@ namespace DorfromantikAP.Ap
     /// which the game itself rolls back on undo (UndoTracker calls SetStats with the
     /// previous turn's data). The run's completions are kept as an ordered log so the same
     /// rollback can be applied to the per-terrain tallies, which the game does not track.
+    ///
+    /// LOADING A SAVE: the game restores its counter to what the run had when it was
+    /// saved, after the run's stack has been built. The run's log is saved alongside the
+    /// totals so it can be picked up again at that point (see OnRunResumed); otherwise the
+    /// run would count from zero while the game counts from where it left off.
     /// </summary>
     internal static class ApProgress
     {
@@ -35,10 +40,37 @@ namespace DorfromantikAP.Ap
         /// <summary>This run's completions, in order, so an undo can drop the last one.</summary>
         private static readonly List<GroupTypeId?> RunLog = new List<GroupTypeId?>();
 
+        /// <summary>
+        /// How many of RunLog's first entries are already inside the banked totals. Only
+        /// non-zero in a run loaded from a save: those flags were banked when the run was
+        /// left, so they count toward this run but must not be added to the totals again.
+        /// </summary>
+        private static int _runBanked;
+
+        /// <summary>
+        /// Flags the game counts for this run that RunLog has no record of, such as a
+        /// loaded run whose log is not the saved one. They earn nothing, but the undo
+        /// check has to allow for them or it would never see the game's counter drop.
+        /// </summary>
+        private static int _runUnrecorded;
+
+        /// <summary>
+        /// The log of the latest run that closed a flag. Persisted, so loading that run's
+        /// save - in this session or after a restart - can carry on from it.
+        /// </summary>
+        private static readonly List<GroupTypeId?> LastRun = new List<GroupTypeId?>();
+
         internal static int BestScore { get; private set; }
 
         /// <summary>Best of the runs that have already ended. Persisted.</summary>
         private static int _bestRunFlags;
+
+        /// <summary>
+        /// Most flags of each terrain closed in a single run that has already ended.
+        /// Persisted, like _bestRunFlags, so the per-run checks can still be sent when
+        /// the run that earned them ended while the connection was down.
+        /// </summary>
+        private static readonly Dictionary<GroupTypeId, int> BestRunTerrain = new Dictionary<GroupTypeId, int>();
 
         /// <summary>
         /// Most flags closed in any single run, the current one included.
@@ -50,7 +82,7 @@ namespace DorfromantikAP.Ap
         /// </summary>
         internal static int BestRunFlags => Math.Max(_bestRunFlags, RunLog.Count);
 
-        internal static int TotalFlags => _bankedFlags + RunLog.Count;
+        internal static int TotalFlags => _bankedFlags + RunLog.Count - _runBanked;
         internal static int RunFlags => RunLog.Count;
 
         /// <summary>Locations already sent this session, to avoid re-sending every update.</summary>
@@ -99,7 +131,14 @@ namespace DorfromantikAP.Ap
                 BestScore = 0;
                 _bestRunFlags = 0;
                 BankedTerrain.Clear();
+                BestRunTerrain.Clear();
+                LastRun.Clear();
+
+                // The game still counts whatever the dropped log held, so the undo check
+                // has to keep allowing for it.
+                _runUnrecorded += RunLog.Count;
                 RunLog.Clear();
+                _runBanked = 0;
                 _loaded = false;
 
                 Load();
@@ -115,19 +154,72 @@ namespace DorfromantikAP.Ap
         internal static void OnRunStarted()
         {
             Bank();
+
+            // Kept in case this turns out to be the same run loaded from its save, which
+            // the game only reveals after the stack is built.
+            if (RunLog.Count > 0)
+            {
+                LastRun.Clear();
+                LastRun.AddRange(RunLog);
+            }
+
             RunLog.Clear();
+            _runBanked = 0;
+            _runUnrecorded = 0;
+        }
+
+        /// <summary>
+        /// Called when the game has loaded a saved run and restored its fulfilment counter.
+        ///
+        /// The stack is built before the save is read, so OnRunStarted has already banked
+        /// the log and emptied it. Left like that, the run would need the whole per-run
+        /// goal again in new flags, and the undo check would compare an empty log with the
+        /// game's restored count and never see a drop. So the run takes its log back, up
+        /// to the count the game restored. Those flags are already in the totals and are
+        /// marked as banked rather than added again.
+        ///
+        /// Only flags this log recorded are carried. If the game restored more than that
+        /// (a different save, or flags closed while nothing was tracked), the rest earn
+        /// nothing and are only allowed for in the undo check.
+        /// </summary>
+        internal static void OnRunResumed(int questFulfilledCount)
+        {
+            // Nothing can have been recorded between the stack being built and the save
+            // being read; if something was, leave it alone rather than guess.
+            if (RunLog.Count > 0) return;
+
+            var restored = Math.Max(questFulfilledCount, 0);
+            var carried = Math.Min(restored, LastRun.Count);
+
+            RunLog.AddRange(LastRun.GetRange(0, carried));
+            _runBanked = carried;
+            _runUnrecorded = restored - carried;
+
+            if (restored == 0) return;
+
+            ApLog.Info("state", $"Loaded a run with {restored} flag(s) closed; {carried} carried into this run");
+            Plugin.Log.LogInfo(
+                $"[AP] Loaded run: the game restored {restored} flag(s), {carried} carried from the saved log. " +
+                $"Total {TotalFlags}, this run {RunLog.Count}.");
         }
 
         private static void Bank()
         {
-            _bankedFlags += RunLog.Count;
+            _bankedFlags += RunLog.Count - _runBanked;
 
             // Only a finished run can set the record, so an undo mid-run cannot leave an
             // inflated peak banked behind it.
             if (RunLog.Count > _bestRunFlags) _bestRunFlags = RunLog.Count;
 
-            foreach (var terrain in RunLog)
+            foreach (var kv in RunTerrainTotals())
             {
+                if (!BestRunTerrain.TryGetValue(kv.Key, out var best) || kv.Value > best)
+                    BestRunTerrain[kv.Key] = kv.Value;
+            }
+
+            for (var i = _runBanked; i < RunLog.Count; i++)
+            {
+                var terrain = RunLog[i];
                 if (!terrain.HasValue) continue;
                 var id = terrain.Value;
                 BankedTerrain[id] = BankedTerrain.TryGetValue(id, out var count) ? count + 1 : 1;
@@ -163,10 +255,18 @@ namespace DorfromantikAP.Ap
         internal static void SyncWithGame(int questFulfilledCount)
         {
             if (!Tracking) return;
-            if (questFulfilledCount >= RunLog.Count) return;
 
-            var removed = RunLog.Count - questFulfilledCount;
-            RunLog.RemoveRange(questFulfilledCount, removed);
+            // What the log should hold: the game's count, less the flags it never recorded.
+            var recorded = Math.Max(questFulfilledCount - _runUnrecorded, 0);
+            if (recorded >= RunLog.Count) return;
+
+            var removed = RunLog.Count - recorded;
+            RunLog.RemoveRange(recorded, removed);
+
+            // Undo history is not saved with a run, so an undo cannot reach back past the
+            // point a run was loaded at. This only keeps the totals from going wrong if it
+            // ever did.
+            if (_runBanked > RunLog.Count) _runBanked = RunLog.Count;
 
             ApLog.Info("state", $"Undo took back {removed} flag(s); {RunLog.Count} this run");
             Plugin.Log.LogInfo(
@@ -219,6 +319,13 @@ namespace DorfromantikAP.Ap
                     if (parts.Length != 2) continue;
 
                     var key = parts[0].Trim();
+
+                    if (key == "run")
+                    {
+                        ReadRun(parts[1]);
+                        continue;
+                    }
+
                     if (!int.TryParse(parts[1].Trim(), NumberStyles.Integer,
                             CultureInfo.InvariantCulture, out var value)) continue;
 
@@ -229,6 +336,11 @@ namespace DorfromantikAP.Ap
                              Enum.TryParse(key.Substring("terrain.".Length), out GroupTypeId id))
                     {
                         BankedTerrain[id] = value;
+                    }
+                    else if (key.StartsWith("bestRunTerrain.") &&
+                             Enum.TryParse(key.Substring("bestRunTerrain.".Length), out GroupTypeId runId))
+                    {
+                        BestRunTerrain[runId] = value;
                     }
                 }
 
@@ -256,6 +368,13 @@ namespace DorfromantikAP.Ap
                 sb.AppendLine($"bestScore={BestScore}");
                 sb.AppendLine($"bestRunFlags={BestRunFlags}");
                 foreach (var kv in TerrainTotals()) sb.AppendLine($"terrain.{kv.Key}={kv.Value}");
+                foreach (var kv in BestRunTerrainTotals()) sb.AppendLine($"bestRunTerrain.{kv.Key}={kv.Value}");
+
+                // The totals above already include this run, so its log is written as the
+                // one a later load of its save picks up. A run with no flags yet leaves the
+                // previous run's log in place.
+                var log = RunLog.Count > 0 ? RunLog : LastRun;
+                if (log.Count > 0) sb.AppendLine($"run={WriteRun(log)}");
 
                 File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
             }
@@ -265,13 +384,41 @@ namespace DorfromantikAP.Ap
             }
         }
 
+        /// <summary>A run's log as one line: terrain names in order, "-" for a flag with no terrain.</summary>
+        private static string WriteRun(List<GroupTypeId?> log)
+        {
+            var sb = new StringBuilder();
+            foreach (var terrain in log)
+            {
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(terrain.HasValue ? terrain.Value.ToString() : "-");
+            }
+            return sb.ToString();
+        }
+
+        private static void ReadRun(string text)
+        {
+            LastRun.Clear();
+
+            foreach (var raw in text.Split(','))
+            {
+                var name = raw.Trim();
+                if (name.Length == 0) continue;
+
+                // An unknown name still counts as a flag, just without a terrain, so the
+                // log keeps its length and stays in step with the game's counter.
+                LastRun.Add(Enum.TryParse(name, out GroupTypeId id) ? id : (GroupTypeId?)null);
+            }
+        }
+
         // ----------------------------------------------------------------------- totals
 
         private static Dictionary<GroupTypeId, int> TerrainTotals()
         {
             var totals = new Dictionary<GroupTypeId, int>(BankedTerrain);
-            foreach (var terrain in RunLog)
+            for (var i = _runBanked; i < RunLog.Count; i++)
             {
+                var terrain = RunLog[i];
                 if (!terrain.HasValue) continue;
                 var id = terrain.Value;
                 totals[id] = totals.TryGetValue(id, out var count) ? count + 1 : 1;
@@ -287,6 +434,20 @@ namespace DorfromantikAP.Ap
                 if (!terrain.HasValue) continue;
                 var id = terrain.Value;
                 totals[id] = totals.TryGetValue(id, out var count) ? count + 1 : 1;
+            }
+            return totals;
+        }
+
+        /// <summary>
+        /// Most flags of each terrain closed in any single run, the current one included.
+        /// Derived from the live run for the same reason as BestRunFlags.
+        /// </summary>
+        private static Dictionary<GroupTypeId, int> BestRunTerrainTotals()
+        {
+            var totals = new Dictionary<GroupTypeId, int>(BestRunTerrain);
+            foreach (var kv in RunTerrainTotals())
+            {
+                if (!totals.TryGetValue(kv.Key, out var best) || kv.Value > best) totals[kv.Key] = kv.Value;
             }
             return totals;
         }
@@ -360,12 +521,17 @@ namespace DorfromantikAP.Ap
                     }
                 }
 
+                // Per-run checks compare against the best run, not only the live one. The
+                // run that earned them may have ended while the connection was down, or
+                // in an earlier session, and its log is gone by the time this can send.
+                var bestRunFlags = BestRunFlags;
+
                 foreach (var count in ApSlotConfig.RunFlagChecks)
                 {
-                    if (RunLog.Count >= count) names.Add($"Complete {count} {FlagWord(count)} in one run");
+                    if (bestRunFlags >= count) names.Add($"Complete {count} {FlagWord(count)} in one run");
                 }
 
-                foreach (var kv in RunTerrainTotals())
+                foreach (var kv in BestRunTerrainTotals())
                 {
                     var display = ApSlotConfig.DisplayFor(kv.Key);
                     if (display == null) continue;
