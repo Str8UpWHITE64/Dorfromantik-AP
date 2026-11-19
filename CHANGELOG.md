@@ -12,6 +12,9 @@
   a second time, and right after connecting the previous seed's save folder could be picked.
 - Fixed: after Play Vanilla, switching back, or the seed arriving, the game kept the reward and
   challenge profile it had loaded at launch and wrote it over the profile for the new mode.
+- Universal Tracker no longer needs the player's YAML: the world is rebuilt from the seed's slot
+  data. Seeds made with an earlier apworld can't be tracked with this one; track them with the
+  apworld they were made with.
 
 ## 1.0.0
 

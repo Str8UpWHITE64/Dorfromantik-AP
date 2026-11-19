@@ -289,6 +289,10 @@ def choose_starting_terrains(world: DorfromantikWorld) -> list[str]:
             "Dorfromantik: every terrain is excluded from the start and none is chosen, "
             "so there would be nothing to build with. Remove one from Excluded Starting Terrains.")
 
+    if getattr(world, "restored", None) is not None:
+        # Rebuilding from slot data: use what the seed rolled rather than rolling again.
+        return [t for t in world.restored["starting_terrains"] if t in data.TERRAINS]
+
     result = [t for t in data.TERRAINS if t in chosen]
     wanted = min(max(world.options.starting_terrains.value, len(result)), len(data.TERRAINS))
     candidates = [t for t in data.TERRAINS if t not in chosen and t not in excluded]
@@ -384,8 +388,12 @@ def create_all_items(world: DorfromantikWorld) -> None:
 
         if surplus > 0:
             rewards = [item for item in itempool if item.name in data.REWARD_BY_NAME]
-            world.random.shuffle(rewards)
-            dropped = rewards[:surplus]
+            if getattr(world, "restored", None) is not None:
+                recorded = set(world.restored["dropped_rewards"])
+                dropped = [item for item in rewards if item.name in recorded]
+            else:
+                world.random.shuffle(rewards)
+                dropped = rewards[:surplus]
             for item in dropped:
                 itempool.remove(item)
             surplus -= len(dropped)

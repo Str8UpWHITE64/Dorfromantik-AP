@@ -3,10 +3,21 @@ import pkgutil
 from collections.abc import Mapping
 from typing import Any, TextIO
 
+from Options import PerGameCommonOptions
 from worlds.AutoWorld import World
 
 from . import data, items, locations, regions, rules, web_world
 from . import options as dorfromantik_options
+
+
+# Slot data keys read back by interpret_slot_data. Every option that shapes the world is
+# listed, so a rebuild never depends on the defaults.
+SLOT_OPTIONS = "tracker_options"
+SLOT_DROPPED_REWARDS = "tracker_dropped_rewards"
+TRACKER_OPTIONS = tuple(
+    name for name in dorfromantik_options.DorfromantikOptions.__dataclass_fields__
+    if name not in PerGameCommonOptions.__dataclass_fields__
+)
 
 
 def apworld_version() -> str:
@@ -43,6 +54,9 @@ class DorfromantikWorld(World):
 
     origin_region_name = locations.REGION_NAME
 
+    # Universal Tracker can rebuild this world from slot data alone, with no player YAML.
+    ut_can_gen_without_yaml = True
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Chosen in create_items and reported to the client via slot_data.
@@ -54,6 +68,9 @@ class DorfromantikWorld(World):
         self.total_terrain_packs: int = 0
         # Reward unlocks left out because the pool had no room (normally empty).
         self.dropped_rewards: list[str] = []
+        # Set when this world is rebuilt from slot data (see interpret_slot_data) rather
+        # than rolled: the values that were decided at random when the seed was made.
+        self.restored: dict[str, Any] | None = None
 
     @property
     def skill(self) -> str:
@@ -75,7 +92,40 @@ class DorfromantikWorld(World):
         """
         return self.options.score_goal.value
 
+    @staticmethod
+    def interpret_slot_data(slot_data: Mapping[str, Any]) -> dict[str, Any] | None:
+        """
+        What Universal Tracker needs to rebuild this world without the player's YAML:
+        every option that shapes it, and the values that were rolled at random.
+
+        Returns None for slot data from a seed made before those were recorded, which
+        cannot be rebuilt exactly (the skill level, for one, was never sent).
+        """
+        if not isinstance(slot_data, Mapping):
+            return None
+        options = slot_data.get(SLOT_OPTIONS)
+        starting = slot_data.get("starting_terrains")
+        if not isinstance(options, Mapping) or not isinstance(starting, list) or not starting:
+            return None
+        return {
+            "options": dict(options),
+            "starting_terrains": list(starting),
+            "dropped_rewards": list(slot_data.get(SLOT_DROPPED_REWARDS) or []),
+        }
+
+    def _restore_from_slot_data(self) -> None:
+        passthrough = getattr(self.multiworld, "re_gen_passthrough", None)
+        restored = passthrough.get(self.game) if isinstance(passthrough, Mapping) else None
+        if not restored:
+            return
+        for name, value in restored["options"].items():
+            option = getattr(self.options, name, None)
+            if option is not None:
+                setattr(self.options, name, type(option).from_any(value))
+        self.restored = restored
+
     def generate_early(self) -> None:
+        self._restore_from_slot_data()
         # Checks first: the pool is sized against the locations, and the locations are
         # sized against the goal.
         self.check_plan = locations.checks_supported_by_goal(self)
@@ -175,6 +225,11 @@ class DorfromantikWorld(World):
         # same terrain display names this world uses. Sending them keeps one source of
         # truth instead of the mod duplicating the table and drifting from it.
         slot_data["terrain_display"] = dict(data.TERRAIN_DISPLAY)
+
+        # Everything Universal Tracker needs to rebuild this world without the player's
+        # YAML: the options as rolled, and the reward unlocks that did not fit.
+        slot_data[SLOT_OPTIONS] = self.options.as_dict(*TRACKER_OPTIONS)
+        slot_data[SLOT_DROPPED_REWARDS] = list(self.dropped_rewards)
 
         # So the client can report progress against the same thresholds logic used.
         slot_data["score_checks"] = locations.selected_score_thresholds(self)
