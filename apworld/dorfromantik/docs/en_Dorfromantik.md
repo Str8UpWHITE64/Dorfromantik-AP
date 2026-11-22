@@ -26,8 +26,9 @@ Items:
 - **Terrain tiles** (Forest, Field, Village, Water, Train Track). Each grants both more
   tiles and a heavier presence of that terrain in the mix.
 - **Quest Tiles**, each adding one guaranteed flag tile to every run.
-- **Spare Tiles**, half of the filler: one generic tile each, with no terrain preference.
-- **Empty Tile Packs**, the other half of the filler: it adds no tiles. (Older seeds
+- **Spare Tiles**, part of the filler: one generic tile each, with no terrain preference.
+  There are at most a tenth as many as the tiles your goal needs.
+- **Empty Tile Packs**, the rest of the filler: it adds no tiles. (Older seeds
   may hold generic Tile Packs instead.)
 - **Traps**, if you turn them on (see below).
 - The game's **tile and biome unlocks**, such as the windmill, the boat, and the Sakura

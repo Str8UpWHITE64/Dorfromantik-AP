@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 
 from Options import Choice, OptionGroup, OptionSet, PerGameCommonOptions, Range, Toggle
@@ -47,22 +48,51 @@ class Skill(Choice):
     default = option_medium
 
 
-class ScoreGoal(Range):
+class RaisedMinimumRange(Range):
+    """
+    A Range whose minimum was raised after release. A YAML written for the older, lower
+    minimum still generates: its value is raised to the new minimum, with a warning,
+    rather than stopping generation.
+    """
+
+    def __init__(self, value: int) -> None:
+        if value < self.range_start:
+            logging.warning(
+                "Dorfromantik: %s %d is below the minimum of %d, so %d is used instead.",
+                self.display_name, value, self.range_start, self.range_start)
+            value = self.range_start
+        super().__init__(value)
+
+    @classmethod
+    def exactly(cls, value: int) -> "RaisedMinimumRange":
+        """
+        The value as a seed recorded it, even below today's minimum. Only for rebuilding
+        an existing seed from its slot data, which must match the seed as it was made.
+        """
+        option = cls.__new__(cls)
+        option.value = int(value)
+        return option
+
+
+class ScoreGoal(RaisedMinimumRange):
     """
     Score to reach in one run when the goal is "score".
 
     How many tiles this costs depends on the Skill setting - at "medium" a 5000 goal buys
     a 180-tile deck. Raising this asks for a longer game, not for better play; raising
     Skill is what asks for better play.
+
+    The minimum is 2000, because the starting tiles alone can score up to about 1200 on
+    a good run. A YAML with a lower value is raised to 2000.
     """
 
     display_name = "Score Goal"
-    range_start = 500
+    range_start = 2000
     range_end = 20000
     default = 5000
 
 
-class FlagGoal(Range):
+class FlagGoal(RaisedMinimumRange):
     """
     Flags to complete in a single run when the goal is "flags".
 
@@ -72,10 +102,12 @@ class FlagGoal(Range):
 
     How many flag tiles it buys depends on Skill, since you will not close every flag you
     are offered - at "medium" a 20-flag goal grants 26 of them.
+
+    The minimum is 10. A YAML with a lower value is raised to 10.
     """
 
     display_name = "Flag Goal"
-    range_start = 5
+    range_start = 10
     range_end = 60
     default = 15
 

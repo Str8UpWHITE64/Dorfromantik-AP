@@ -120,8 +120,15 @@ class DorfromantikWorld(World):
             return
         for name, value in restored["options"].items():
             option = getattr(self.options, name, None)
-            if option is not None:
-                setattr(self.options, name, type(option).from_any(value))
+            if option is None:
+                continue
+            # A goal recorded below a minimum raised since the seed was made is kept as it
+            # was, so the rebuilt world is the one the seed was made from.
+            kind = type(option)
+            if issubclass(kind, dorfromantik_options.RaisedMinimumRange) and isinstance(value, int):
+                setattr(self.options, name, kind.exactly(value))
+            else:
+                setattr(self.options, name, kind.from_any(value))
         self.restored = restored
 
     def generate_early(self) -> None:

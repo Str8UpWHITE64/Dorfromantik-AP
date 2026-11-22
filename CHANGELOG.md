@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Small goals are harder to reach early. Score Goal now starts at 2000 and Flag Goal at 10,
+  since the starting tiles alone could nearly reach a 500 score goal. Lower values in older
+  YAMLs are raised to the minimum with a warning. Defaults are unchanged.
+- Spare Tiles are now at most a tenth of the goal's tile budget, and the rest of the filler is
+  Empty Tile Packs, so the filler no longer adds more tiles than a small goal needs.
+- Universal Tracker still rebuilds older seeds with their recorded goal, even one below the new
+  minimum.
+
 ## 1.0.0
 
 - The game connects only when Connect (or Enter) is pressed in the connection window.

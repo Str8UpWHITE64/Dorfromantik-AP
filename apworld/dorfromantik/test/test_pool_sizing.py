@@ -93,7 +93,7 @@ class TestGoalUsesMostOfThePool(bases.DorfromantikTestBase):
 
     options = {
         "goal": "score",
-        "score_goal": 1000,
+        "score_goal": 2000,
         "skill": "easy",
         "tiles_per_pack": 5,
     }
@@ -110,7 +110,7 @@ class TestGoalUsesMostOfThePool(bases.DorfromantikTestBase):
 
     def test_the_goal_is_exactly_what_was_asked_for(self) -> None:
         """The goal is the player's decision. Nothing may adjust it in either direction."""
-        self.assertEqual(1000, self.world.score_goal)
+        self.assertEqual(2000, self.world.score_goal)
 
     def test_no_score_check_sits_above_the_goal(self) -> None:
         """A milestone past the goal would need a deck the goal never pays for."""
@@ -123,7 +123,7 @@ class TestMinimalPool(bases.DorfromantikTestBase):
 
     options = {
         "goal": "flags",
-        "flag_goal": 5,
+        "flag_goal": 10,
         "tiles_per_pack": 3,
         "include_reward_unlocks": False,
     }

@@ -28,9 +28,13 @@ TILE_PACK = "Tile Pack"
 SPARE_TILE = "Spare Tile"
 # The filler grants exactly one tile, whatever Tiles Per Pack says.
 SPARE_TILE_SIZE = 1
-# The other half of the leftover filler: an item that is just a location marker and adds
-# no tiles at all, so the filler cannot pay for the goal a second time.
+# The rest of the leftover filler: an item that is just a location marker and adds no
+# tiles at all, so the filler cannot pay for the goal a second time.
 EMPTY_TILE_PACK = "Empty Tile Pack"
+# Spare Tiles are at most this share of the goal's tile budget, the rest of the filler
+# being Empty Tile Packs. Half the filler as Spare Tiles added more tiles than a small
+# goal needed in the first place, so the goal could be reached long before its checks.
+SPARE_TILE_BUDGET_PERCENT = 10
 
 TILE_DRAIN = "Tile Drain"
 TERRAIN_LOCK = "Terrain Lock"
@@ -136,16 +140,22 @@ def trap_weights(world: DorfromantikWorld) -> dict[str, int]:
     }
 
 
+def spare_tile_cap(world: DorfromantikWorld) -> int:
+    """The most Spare Tiles the filler may hold: SPARE_TILE_BUDGET_PERCENT of the tile budget."""
+    return world.pool_plan.tiles * SPARE_TILE_BUDGET_PERCENT // 100
+
+
 def pick_filler_names(world: DorfromantikWorld, count: int) -> list[str]:
     """
-    The names of the filler items: half one-tile Spare Tiles and half Empty Tile Packs (which adds no
-    tiles), shuffled with the world's random so a seed is reproducible. The Trap Percentage
+    The names of the filler items: one-tile Spare Tiles, half the filler at most and never
+    more than spare_tile_cap, and Empty Tile Packs (which add no tiles) for the rest,
+    shuffled with the world's random so a seed is reproducible. The Trap Percentage
     option turns that share of the whole filler, of either kind, into traps. This only swaps
     filler for filler, so the number of items is exactly `count` whatever the option says.
     """
     percentage = world.options.trap_percentage.value
     weights = trap_weights(world)
-    empty_count = count // 2
+    empty_count = max(count // 2, count - spare_tile_cap(world))
     plain = [EMPTY_TILE_PACK] * empty_count + [SPARE_TILE] * (count - empty_count)
     world.random.shuffle(plain)
     if percentage <= 0 or count <= 0 or not any(weights.values()):

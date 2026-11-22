@@ -51,11 +51,12 @@ class TestSpareTileItem(bases.DorfromantikTestBase):
         self.assertEqual(203, items.ITEM_NAME_TO_ID[items.EMPTY_TILE_PACK])
         self.assertEqual(items.EMPTY_TILE_PACK, self.world.fill_slot_data()["empty_pack_item"])
 
-    def test_about_half_the_filler_is_empty_packs(self) -> None:
+    def test_at_least_half_the_filler_is_empty_packs(self) -> None:
         spare = pool(self).count(items.SPARE_TILE)
         empty = pool(self).count(items.EMPTY_TILE_PACK)
-        self.assertGreater(empty, 0)
-        self.assertLessEqual(abs(spare - empty), 1)
+        self.assertGreater(spare, 0)
+        self.assertGreater(empty, spare)
+        self.assertLessEqual(spare, items.spare_tile_cap(self.world))
 
     def test_slot_data_names_it(self) -> None:
         slot = self.world.fill_slot_data()
@@ -67,11 +68,12 @@ class TestTenThousandMedium(bases.DorfromantikTestBase):
     options = {"goal": "score", "score_goal": 10000, "skill": "medium", "tiles_per_pack": 3}
 
     def test_total_tiles_with_quest_tiles_in_the_budget(self) -> None:
-        # About 360 budget tiles (terrain + Quest Tiles) plus the Spare Tiles that fill the
-        # remaining locations, half of which now give no tiles; it was 534 before Quest Tiles counted toward the budget.
+        # About 360 budget tiles (terrain + Quest Tiles) plus at most a tenth of that again
+        # in Spare Tiles; it was 534 before Quest Tiles counted toward the budget, and about
+        # 430 while half the filler was Spare Tiles.
         total = total_tiles(self)
-        self.assertGreaterEqual(total, 400)
-        self.assertLessEqual(total, 450)
+        self.assertGreaterEqual(total, 360)
+        self.assertLessEqual(total, 400)
 
     def test_filler_is_one_tile_each(self) -> None:
         spare = pool(self).count(items.SPARE_TILE)

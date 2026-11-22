@@ -9,8 +9,11 @@ Both goals are single-run achievements, so your last run is the one that matters
 
 - **Goal**: `score` (reach a target score in one run) or `flags` (complete a target number
   of flags in one run). Default `flags`.
-- **Score Goal**: the score to reach, 500 to 20000. Default 5000.
-- **Flag Goal**: the flags to complete in one run, 5 to 60. Default 15.
+- **Score Goal**: the score to reach, 2000 to 20000. Default 5000.
+- **Flag Goal**: the flags to complete in one run, 10 to 60. Default 15.
+
+  Lower values from older YAMLs are raised to these minimums, with a warning: the
+  starting tiles alone could come close to a 500 score goal.
 - **Skill**: `easy`, `medium`, `hard` or `pro`. Default `medium`. It decides how much you
   are given to reach the goal, and means the same on both goals: how much of what you are
   handed you actually convert. Every figure is measured from real play.
